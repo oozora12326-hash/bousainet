@@ -1968,7 +1968,33 @@
       navigateTo('inspection-builder');
       showToast('物件情報から名称・住所・点検者情報を自動入力しました');
     }
+function openInspectionBuilderForProperty() {
+  // 既存の点検票作成画面を開く処理...
+}
 
+function openExtinguisherFormForProperty() {
+  try {
+    const extKey = 'fesc_extinguisher_form1_v1';
+    const raw = localStorage.getItem(extKey);
+    const extState = raw ? JSON.parse(raw) : {};
+    extState.defaults = extState.defaults || {};
+    extState.header = extState.header || {};
+
+    // 画面に表示されている物件タイトルがあれば基本初期値へ反映
+    const titleEl = document.getElementById('loaded-prop-title');
+    const propTitle = titleEl ? titleEl.textContent.trim() : '';
+    if (propTitle) {
+      extState.defaults.facilityName = propTitle;
+      extState.header.facilityName = propTitle;
+    }
+
+    localStorage.setItem(extKey, JSON.stringify(extState));
+  } catch (e) {
+    console.warn('物件データの引き継ぎをスキップしました:', e);
+  }
+
+  window.location.href = './extinguisher_form.html';
+}
     function renderInspectionBuilderUI() {
       const isPropMode = inspectionBuilderMode === 'property';
       const badge = document.getElementById('insp-builder-mode-badge');
