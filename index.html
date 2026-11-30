@@ -121,14 +121,15 @@
       </div>
     </header>
 
-    <!-- メインメニュー画面 -->
+  <!-- メインメニュー画面 -->
     <section id="view-main" class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+      <!-- 〜事務〜 -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">📋 事務・現場管理</h2>
+        <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">〜事務〜</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <button type="button" onclick="handleMenuClick('property')" class="p-5 rounded-2xl border-2 border-blue-200 bg-blue-50/50 hover:bg-blue-50 text-left transition space-y-1">
             <div class="text-2xl">🏢</div>
-            <div class="font-bold text-base text-slate-900">物件情報・書類作成</div>
+            <div class="font-bold text-base text-slate-900">物件情報</div>
             <div class="text-xs text-slate-600">新規物件Excel保存／既存物件読込／見積・点検・届出書</div>
           </button>
           <button type="button" onclick="handleMenuClick('schedule')" class="p-5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50 text-left transition space-y-1">
@@ -141,6 +142,13 @@
             <div class="font-bold text-base text-slate-900">不在連絡管理</div>
             <div class="text-xs text-slate-600">希望時間登録・印取り表・電子サイン・QR</div>
           </button>
+        </div>
+      </div>
+
+      <!-- 〜現場〜 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">〜現場〜</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <button type="button" onclick="handleMenuClick('drawing')" class="p-5 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 text-left transition space-y-1">
             <div class="text-2xl">✏️</div>
             <div class="font-bold text-base text-slate-900">簡単図面作成</div>
@@ -158,7 +166,6 @@
           </button>
         </div>
       </div>
-
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
         <h2 class="text-base font-bold text-slate-800 border-b border-slate-100 pb-2">⚙️ 設定・管理</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
