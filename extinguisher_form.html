@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>別記様式第1 消火器具点検票</title>
+  <title>別記様式第1 消火器具点検票（公式PDF背景）</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -33,7 +33,7 @@
     }
 
     .top-bar-inner {
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 0 auto;
       padding: 6px 8px;
       display: flex;
@@ -75,6 +75,7 @@
     .top-btn.emerald { background: #059669; border-color: #34d399; color: #ffffff; }
     .top-btn.indigo { background: #4f46e5; border-color: #818cf8; color: #ffffff; }
     .top-btn.amber { background: #d97706; border-color: #fbbf24; color: #ffffff; }
+    .top-btn.rose { background: #e11d48; border-color: #fb7185; color: #ffffff; }
 
     .viewport-scroll {
       width: 100%;
@@ -107,7 +108,7 @@
       transform-origin: top left;
     }
 
-    canvas.form-bg-canvas {
+    canvas.pdf-bg-canvas {
       position: absolute;
       inset: 0;
       width: 794px;
@@ -128,11 +129,11 @@
 
     .overlay-input {
       position: absolute;
-      border: 1px solid transparent;
-      background: transparent;
+      border: 1px solid rgba(37, 99, 235, 0.18);
+      background: rgba(255, 255, 255, 0.72);
       color: #111111;
       font-family: "Yu Mincho", "Hiragino Mincho ProN", "MS PMincho", "Noto Serif JP", serif;
-      line-height: 1.1;
+      line-height: 1.15;
       padding: 0 2px;
       margin: 0;
       outline: none;
@@ -142,23 +143,22 @@
     }
 
     .overlay-input:hover {
-      background: rgba(37, 99, 235, 0.08);
+      background: rgba(37, 99, 235, 0.1);
       border: 1px dashed #2563eb;
     }
 
     .overlay-input:focus {
-      background: rgba(37, 99, 235, 0.16);
+      background: rgba(219, 234, 254, 0.92);
       border: 1.5px solid #2563eb;
       z-index: 10;
     }
 
     .overlay-input.center { text-align: center; padding: 0; }
-    .overlay-input.right { text-align: right; }
 
     .overlay-select {
       position: absolute;
-      border: 1px solid transparent;
-      background: transparent;
+      border: 1px solid rgba(37, 99, 235, 0.25);
+      background: rgba(255, 255, 255, 0.85);
       color: #111111;
       font-family: "Yu Gothic", "Meiryo", sans-serif;
       font-weight: 600;
@@ -169,15 +169,45 @@
       cursor: pointer;
     }
 
-    .overlay-select:hover {
-      background: rgba(37, 99, 235, 0.1);
-      border: 1px dashed #2563eb;
-    }
-
     .overlay-select:focus {
-      background: rgba(37, 99, 235, 0.18);
+      background: rgba(219, 234, 254, 0.95);
       border: 1.5px solid #2563eb;
       z-index: 10;
+    }
+
+    /* 枠位置調整モード中の枠スタイル */
+    body.edit-layout-mode .overlay-input,
+    body.edit-layout-mode .overlay-select {
+      border: 1.5px dashed #e11d48 !important;
+      background: rgba(255, 228, 230, 0.78) !important;
+      cursor: move;
+    }
+
+    body.edit-layout-mode .field-selected {
+      border: 2px solid #2563eb !important;
+      background: rgba(191, 219, 254, 0.88) !important;
+      z-index: 20 !important;
+    }
+
+    .layout-inspector {
+      position: fixed;
+      right: 10px;
+      bottom: 10px;
+      z-index: 80;
+      width: 270px;
+      background: #111827;
+      color: #f9fafb;
+      border: 1px solid #4b5563;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+      font-family: -apple-system, BlinkMacSystemFont, "Yu Gothic", "Meiryo", sans-serif;
+      font-size: 11.5px;
+      display: none;
+    }
+
+    body.edit-layout-mode .layout-inspector {
+      display: block;
     }
 
     .modal-backdrop {
@@ -198,7 +228,7 @@
       background: #ffffff;
       color: #111827;
       width: 100%;
-      max-width: 680px;
+      max-width: 660px;
       max-height: 90vh;
       overflow-y: auto;
       border-radius: 10px;
@@ -223,15 +253,15 @@
     }
 
     @media print {
-      @page { size: A4 portrait; margin: 5mm 7mm; }
+      @page { size: A4 portrait; margin: 0; }
       html, body { background: #ffffff !important; overflow: visible !important; }
-      .no-print, .modal-backdrop { display: none !important; }
+      .no-print, .modal-backdrop, .layout-inspector { display: none !important; }
       .viewport-scroll { padding: 0 !important; overflow: visible !important; }
       .sheets-wrapper { gap: 0 !important; display: block !important; }
       .sheet-scale-box {
         display: block !important;
-        width: 100% !important;
-        height: auto !important;
+        width: 794px !important;
+        height: 1123px !important;
         box-shadow: none !important;
         page-break-after: always;
         break-after: page;
@@ -239,43 +269,41 @@
       .sheet-scale-box:last-child { page-break-after: auto; break-after: auto; }
       .a4-sheet {
         transform: none !important;
-        width: 100% !important;
-        height: auto !important;
-        aspect-ratio: 794 / 1123;
+        width: 794px !important;
+        height: 1123px !important;
       }
-      canvas.form-bg-canvas, .form-overlay-layer { width: 100% !important; height: 100% !important; }
-      .overlay-input, .overlay-select { background: transparent !important; border: none !important; }
+      .overlay-input, .overlay-select {
+        background: transparent !important;
+        border: none !important;
+      }
     }
   </style>
 </head>
 <body>
 
-  <!-- 上部操作ツールバー -->
   <header class="top-bar no-print">
     <div class="top-bar-inner">
       <div class="btn-group">
         <a href="./index.html" class="top-btn amber">← ポータルへ戻る</a>
-        <button type="button" id="tab-p1" class="top-btn active" onclick="setPageView('p1')">1枚目（点検結果）</button>
-        <button type="button" id="tab-p2" class="top-btn" onclick="setPageView('p2')">2枚目（配置・種別内訳）</button>
-        <button type="button" id="tab-all" class="top-btn" onclick="setPageView('all')">全頁表示</button>
+        <label class="top-btn indigo" title="FESC公式の消火器具点検票PDFを読み込みます">
+          公式PDF読込
+          <input type="file" id="pdfFileInput" accept="application/pdf" class="hidden" onchange="handlePdfUpload(event)" />
+        </label>
+        <span id="pageTabsGroup" class="btn-group"></span>
       </div>
 
       <div class="btn-group">
         <button type="button" id="zoom-fit" class="top-btn active" onclick="setZoomMode('fit')">全体表示</button>
-        <button type="button" id="zoom-100" class="top-btn" onclick="setZoomMode('100')">100%拡大</button>
+        <button type="button" id="zoom-100" class="top-btn" onclick="setZoomMode('100')">100%表示</button>
         <button type="button" class="top-btn emerald" onclick="applyBasicDefaults()">基本初期値入力</button>
         <button type="button" class="top-btn" onclick="openDefaultsModal()">基本初期値設定</button>
+        <button type="button" id="toggleLayoutBtn" class="top-btn" onclick="toggleLayoutEditMode()">枠位置調整</button>
         <span id="saveIndicator" class="text-[11px] text-gray-300 px-1">自動保存済</span>
       </div>
 
       <div class="btn-group">
-        <button type="button" class="top-btn indigo" onclick="exportWordDocx()">Word流し込み(.docx)</button>
-        <label class="top-btn" title="{{...}}形式の差し込みキー入り.docxテンプレートを読み込みます">
-          テンプレート読込
-          <input type="file" id="docxTemplateInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" onchange="handleDocxTemplateUpload(event)" />
-        </label>
         <button type="button" class="top-btn emerald" onclick="saveCurrentPageImage()">PNG画像保存</button>
-        <button type="button" class="top-btn" onclick="clearFormFields()">白紙クリア</button>
+        <button type="button" class="top-btn" onclick="clearInputValues()">入力クリア</button>
         <button type="button" class="top-btn" onclick="exportJsonData()">JSON保存</button>
         <label class="top-btn">
           JSON読込
@@ -294,53 +322,67 @@
   </div>
 
   <main id="editorViewport" class="viewport-scroll">
-    <div id="sheetsWrapper" class="sheets-wrapper">
-      <!-- 1枚目：点検結果表 -->
-      <div id="box-p1" class="sheet-scale-box">
-        <section id="sheet-p1" class="a4-sheet">
-          <canvas id="canvas-p1" class="form-bg-canvas"></canvas>
-          <div id="overlay-p1" class="form-overlay-layer"></div>
-        </section>
-      </div>
-
-      <!-- 2枚目：消火器具種別・設置本数・配置内訳表 -->
-      <div id="box-p2" class="sheet-scale-box">
-        <section id="sheet-p2" class="a4-sheet">
-          <canvas id="canvas-p2" class="form-bg-canvas"></canvas>
-          <div id="overlay-p2" class="form-overlay-layer"></div>
-        </section>
-      </div>
-    </div>
+    <div id="sheetsWrapper" class="sheets-wrapper"></div>
   </main>
+
+  <!-- 枠位置調整インスペクタ（枠位置調整モード時のみ表示） -->
+  <aside id="layoutInspector" class="layout-inspector no-print">
+    <div class="flex items-center justify-between border-b border-gray-700 pb-1.5 mb-2">
+      <span class="font-bold text-rose-300">枠位置・サイズ調整</span>
+      <button type="button" class="text-[11px] underline text-gray-300 cursor-pointer" onclick="resetSelectedFieldRect()">選択枠を初期化</button>
+    </div>
+    <div id="selectedFieldLabel" class="text-[11px] text-blue-300 truncate mb-2">枠をクリックして選択</div>
+    <div class="grid grid-cols-2 gap-1.5">
+      <label class="flex items-center justify-between bg-gray-800 px-2 py-1 rounded">
+        <span>X</span>
+        <input id="insp_x" type="number" class="w-16 bg-gray-900 border border-gray-600 rounded px-1 py-0.5 text-right" onchange="updateFieldFromInspector()" />
+      </label>
+      <label class="flex items-center justify-between bg-gray-800 px-2 py-1 rounded">
+        <span>Y</span>
+        <input id="insp_y" type="number" class="w-16 bg-gray-900 border border-gray-600 rounded px-1 py-0.5 text-right" onchange="updateFieldFromInspector()" />
+      </label>
+      <label class="flex items-center justify-between bg-gray-800 px-2 py-1 rounded">
+        <span>幅W</span>
+        <input id="insp_w" type="number" class="w-16 bg-gray-900 border border-gray-600 rounded px-1 py-0.5 text-right" onchange="updateFieldFromInspector()" />
+      </label>
+      <label class="flex items-center justify-between bg-gray-800 px-2 py-1 rounded">
+        <span>高H</span>
+        <input id="insp_h" type="number" class="w-16 bg-gray-900 border border-gray-600 rounded px-1 py-0.5 text-right" onchange="updateFieldFromInspector()" />
+      </label>
+      <label class="col-span-2 flex items-center justify-between bg-gray-800 px-2 py-1 rounded">
+        <span>文字サイズ(px)</span>
+        <input id="insp_fs" type="number" step="0.5" class="w-16 bg-gray-900 border border-gray-600 rounded px-1 py-0.5 text-right" onchange="updateFieldFromInspector()" />
+      </label>
+    </div>
+    <div class="mt-2 flex justify-between gap-1">
+      <button type="button" class="top-btn flex-1 text-[11px]" onclick="resetAllFieldRects()">全枠初期化</button>
+      <button type="button" class="top-btn active flex-1 text-[11px]" onclick="toggleLayoutEditMode()">調整完了</button>
+    </div>
+  </aside>
 
   <!-- 基本初期値設定モーダル -->
   <div id="defaultsModal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="defaultsModalTitle">
     <div class="modal-panel">
       <div class="flex items-center justify-between pb-2.5 border-b border-gray-200">
-        <h2 id="defaultsModalTitle" class="text-base font-bold text-gray-900">基本初期値設定（消火器具点検票）</h2>
+        <h2 id="defaultsModalTitle" class="text-base font-bold text-gray-900">基本初期値設定</h2>
         <button type="button" class="text-gray-500 hover:text-gray-800 text-lg font-bold px-2 cursor-pointer" onclick="closeDefaultsModal()">✕</button>
       </div>
-
-      <p class="text-xs text-gray-600 mt-2">
-        登録した基本情報は「基本初期値入力」ボタンで点検票へ一括反映できます。
-      </p>
-
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 text-xs">
         <div>
           <label class="block font-semibold text-gray-700 mb-1">防火対象物 名称</label>
-          <input id="def_facilityName" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：〇〇ビル" />
+          <input id="def_facilityName" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">防火対象物 所在</label>
-          <input id="def_address" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：兵庫県尼崎市〇〇1-2-3" />
+          <input id="def_address" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">防火管理者</label>
-          <input id="def_manager" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：山田 太郎" />
+          <input id="def_manager" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">立会者</label>
-          <input id="def_witness" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：鈴木 一郎" />
+          <input id="def_witness" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">点検種別</label>
@@ -352,144 +394,109 @@
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">点検者 資格番号</label>
-          <input id="def_licenseNo" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：第6類 123456" />
+          <input id="def_licenseNo" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">点検者 氏名</label>
-          <input id="def_inspectorName" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：佐藤 花子" />
+          <input id="def_inspectorName" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">所属会社・社名</label>
-          <input id="def_companyName" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：株式会社〇〇防災" />
+          <input id="def_companyName" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1">TEL</label>
-          <input id="def_companyTel" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：06-0000-0000" />
-        </div>
-        <div class="sm:col-span-2">
-          <label class="block font-semibold text-gray-700 mb-1">会社住所</label>
-          <input id="def_companyAddress" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：兵庫県尼崎市..." />
-        </div>
-        <div>
-          <label class="block font-semibold text-gray-700 mb-1">初期判定（各項目の一括反映値）</label>
-          <select id="def_defaultJudge" class="w-full border border-gray-300 rounded px-2.5 py-1.5 bg-white">
-            <option value="">（未選択）</option>
-            <option value="○">○</option>
-            <option value="×">×</option>
-            <option value="／">／</option>
-            <option value="※">※</option>
-          </select>
-        </div>
-        <div>
-          <label class="block font-semibold text-gray-700 mb-1">初期備考文言</label>
-          <input id="def_defaultNote" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" placeholder="例：異常なし" />
+          <input id="def_companyTel" type="text" class="w-full border border-gray-300 rounded px-2.5 py-1.5" />
         </div>
       </div>
-
-      <div class="flex flex-wrap justify-end gap-2 mt-4 pt-3 border-t border-gray-200">
+      <div class="flex justify-end gap-2 mt-4 pt-3 border-t border-gray-200">
         <button type="button" class="top-btn" onclick="closeDefaultsModal()">キャンセル</button>
-        <button type="button" class="top-btn active px-4" onclick="saveDefaultsFromModal()">基本初期値を保存</button>
+        <button type="button" class="top-btn active px-4" onclick="saveDefaultsFromModal()">保存</button>
       </div>
     </div>
   </div>
 
   <script>
-    const STORAGE_KEY = 'fesc_extinguisher_form1_v1';
+    const STORAGE_KEY = 'fesc_form1_pdf_overlay_v1';
+    const DEFAULT_PDF_URL = './fesc_form1_extinguisher.pdf';
     const BASE_W = 794;
     const BASE_H = 1123;
     const JUDGE_OPTIONS = ['', '○', '×', '／', '※'];
 
-    // 別記様式第1 消火器具点検票 項目定義
-    const EXTINGUISHER_ITEMS = [
-      { cat: '外観点検', item: '設置状況（設置場所・間隔・転倒防止・標識）' },
-      { cat: '外観点検', item: '本体容器（変形・損傷・腐食・塗装剥離）' },
-      { cat: '外観点検', item: '安全栓・封・使用済表示装置' },
-      { cat: '外観点検', item: 'キャップ・バルブ・ホース・ノズル・ホーン' },
-      { cat: '外観点検', item: '指示圧力計（指針位置・損傷・見やすさ）' },
-      { cat: '外観点検', item: '支持金具・格納箱・表示灯' },
-      { cat: '機能点検', item: '内部及び機能（消火薬剤の性状・量・固化・変質）' },
-      { cat: '機能点検', item: '内部及び機能（加圧用ガス容器・バルブ・安全弁）' },
-      { cat: '機能点検', item: '耐圧性能点検（製造年10年経過容器等の水圧試験）' },
-      { cat: '簡易消火用具', item: '水バケツ・水槽・乾燥砂・膨張ひる石等（容量・状態）' }
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // 初期枠定義（ページ・種類・初期座標・サイズ・文字サイズ）
+    const DEFAULT_FIELDS = [
+      // 1枚目：基本情報・点検結果・備考
+      { id: 'p1_facilityName', page: 1, type: 'text', label: '防火対象物 名称', x: 132, y: 126, w: 265, h: 24, fs: 10.5, key: 'facilityName' },
+      { id: 'p1_address', page: 1, type: 'text', label: '防火対象物 所在', x: 132, y: 152, w: 265, h: 24, fs: 10.5, key: 'address' },
+      { id: 'p1_manager', page: 1, type: 'text', label: '防火管理者', x: 486, y: 126, w: 250, h: 24, fs: 10.5, key: 'manager' },
+      { id: 'p1_witness', page: 1, type: 'text', label: '立会者', x: 486, y: 152, w: 250, h: 24, fs: 10.5, key: 'witness' },
+      { id: 'p1_inspectionType', page: 1, type: 'text', label: '点検種別', x: 132, y: 180, w: 265, h: 24, fs: 10.5, align: 'center', key: 'inspectionType' },
+      { id: 'p1_inspectionDate', page: 1, type: 'text', label: '点検年月日', x: 486, y: 180, w: 250, h: 24, fs: 10.5, align: 'center', key: 'inspectionDate' },
+      { id: 'p1_licenseNo', page: 1, type: 'text', label: '点検者 資格番号', x: 132, y: 208, w: 265, h: 24, fs: 10.5, key: 'licenseNo' },
+      { id: 'p1_inspectorName', page: 1, type: 'text', label: '点検者 氏名', x: 132, y: 234, w: 265, h: 24, fs: 10.5, key: 'inspectorName' },
+      { id: 'p1_companyName', page: 1, type: 'text', label: '所属会社 社名', x: 515, y: 208, w: 221, h: 24, fs: 10, key: 'companyName' },
+      { id: 'p1_companyTel', page: 1, type: 'text', label: '所属会社 TEL', x: 635, y: 234, w: 101, h: 24, fs: 9.5, key: 'companyTel' },
+      { id: 'p1_remarks', page: 1, type: 'text', label: '備考・特記事項', x: 60, y: 970, w: 690, h: 65, fs: 10, key: 'remarks' }
     ];
 
-    const BREAKDOWN_ROWS_COUNT = 18;
-    let uploadedDocxTemplateBuffer = null;
-    let uploadedDocxTemplateName = '';
+    // 点検結果行（1〜12行目）と2枚目明細行を追加生成
+    for (let i = 1; i <= 12; i++) {
+      const y = 285 + (i - 1) * 54;
+      DEFAULT_FIELDS.push(
+        { id: `p1_spec_${i}`, page: 1, type: 'text', label: `行${i} 種別・仕様等`, x: 340, y, w: 110, h: 48, fs: 9.5, align: 'center', key: `spec_${i}` },
+        { id: `p1_judge_${i}`, page: 1, type: 'select', label: `行${i} 判定`, x: 454, y: y + 10, w: 54, h: 26, fs: 10.5, key: `judge_${i}` },
+        { id: `p1_defect_${i}`, page: 1, type: 'text', label: `行${i} 不良内容`, x: 514, y, w: 118, h: 48, fs: 9.5, key: `defect_${i}` },
+        { id: `p1_action_${i}`, page: 1, type: 'text', label: `行${i} 措置内容`, x: 636, y, w: 120, h: 48, fs: 9.5, key: `action_${i}` }
+      );
+    }
 
-    function createDefaultSettings() {
-      return {
-        facilityName: '',
-        address: '',
-        manager: '',
-        witness: '',
-        inspectionType: '機器点検',
-        inspectionDate: '',
-        licenseNo: '',
-        inspectorName: '',
-        companyName: '',
-        companyTel: '',
-        companyAddress: '',
-        defaultJudge: '○',
-        defaultNote: ''
-      };
+    for (let r = 1; r <= 16; r++) {
+      const y = 140 + (r - 1) * 52;
+      DEFAULT_FIELDS.push(
+        { id: `p2_floor_${r}`, page: 2, type: 'text', label: `明細${r} 階`, x: 75, y, w: 55, h: 46, fs: 9.5, align: 'center', key: `p2_floor_${r}` },
+        { id: `p2_loc_${r}`, page: 2, type: 'text', label: `明細${r} 設置場所`, x: 134, y, w: 145, h: 46, fs: 9.5, key: `p2_loc_${r}` },
+        { id: `p2_type_${r}`, page: 2, type: 'text', label: `明細${r} 種別`, x: 283, y, w: 135, h: 46, fs: 9.5, key: `p2_type_${r}` },
+        { id: `p2_model_${r}`, page: 2, type: 'text', label: `明細${r} 型式`, x: 422, y, w: 95, h: 46, fs: 9.5, align: 'center', key: `p2_model_${r}` },
+        { id: `p2_year_${r}`, page: 2, type: 'text', label: `明細${r} 製造年`, x: 521, y, w: 68, h: 46, fs: 9.5, align: 'center', key: `p2_year_${r}` },
+        { id: `p2_qty_${r}`, page: 2, type: 'text', label: `明細${r} 本数`, x: 593, y, w: 52, h: 46, fs: 9.5, align: 'center', key: `p2_qty_${r}` },
+        { id: `p2_judge_${r}`, page: 2, type: 'select', label: `明細${r} 判定`, x: 649, y: y + 10, w: 50, h: 26, fs: 10, key: `p2_judge_${r}` },
+        { id: `p2_note_${r}`, page: 2, type: 'text', label: `明細${r} 備考`, x: 703, y, w: 55, h: 46, fs: 9, key: `p2_note_${r}` }
+      );
     }
 
     function createInitialState() {
-      const defaults = createDefaultSettings();
-      const items = {};
-      EXTINGUISHER_ITEMS.forEach((def, i) => {
-        items[`r_${i}`] = {
-          cat: def.cat,
-          itemLabel: def.item,
-          spec: '',
-          judge: '',
-          defect: '',
-          action: ''
-        };
-      });
-
-      const breakdown = [];
-      for (let i = 0; i < BREAKDOWN_ROWS_COUNT; i++) {
-        breakdown.push({
-          floor: '',
-          location: '',
-          extType: '',
-          model: '',
-          mfgYear: '',
-          qty: '',
-          judge: '',
-          note: ''
-        });
-      }
-
       return {
-        pageView: 'p1',
+        activePage: 1,
+        viewAll: false,
         zoomMode: 'fit',
-        defaults,
-        header: {
+        defaults: {
           facilityName: '',
           address: '',
           manager: '',
           witness: '',
-          inspectionType: '',
+          inspectionType: '機器点検',
           inspectionDate: '',
           licenseNo: '',
           inspectorName: '',
           companyName: '',
-          companyTel: '',
-          companyAddress: '',
-          remarks: '',
-          totalCount: '',
-          passCount: '',
-          failCount: ''
+          companyTel: ''
         },
-        items,
-        breakdown
+        values: {},
+        customRects: {}
       };
     }
 
     let appState = loadState();
+    let pdfDoc = null;
+    let totalPdfPages = 2;
+    let isLayoutEditMode = false;
+    let selectedFieldId = null;
+    let dragInfo = null;
 
     function loadState() {
       const base = createInitialState();
@@ -501,11 +508,8 @@
           ...base,
           ...parsed,
           defaults: { ...base.defaults, ...(parsed.defaults || {}) },
-          header: { ...base.header, ...(parsed.header || {}) },
-          items: { ...base.items, ...(parsed.items || {}) },
-          breakdown: Array.isArray(parsed.breakdown) && parsed.breakdown.length === BREAKDOWN_ROWS_COUNT
-            ? parsed.breakdown
-            : base.breakdown
+          values: { ...(parsed.values || {}) },
+          customRects: { ...(parsed.customRects || {}) }
         };
       } catch (e) {
         console.error(e);
@@ -531,7 +535,7 @@
       text.textContent = msg;
       strip.style.display = 'flex';
       if (noticeTimer) clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(hideNotice, 4500);
+      noticeTimer = setTimeout(hideNotice, 5000);
     }
 
     function hideNotice() {
@@ -539,8 +543,333 @@
       if (strip) strip.style.display = 'none';
     }
 
+    function getFieldRect(field) {
+      const custom = appState.customRects[field.id];
+      return {
+        x: custom?.x ?? field.x,
+        y: custom?.y ?? field.y,
+        w: custom?.w ?? field.w,
+        h: custom?.h ?? field.h,
+        fs: custom?.fs ?? field.fs
+      };
+    }
+
     /* =========================================================================
-       基本初期値設定モーダル・反映
+       公式PDFの読み込みとCanvas描画
+       ========================================================================= */
+    async function loadPdfFromArrayBuffer(arrayBuffer, sourceLabel) {
+      if (!window.pdfjsLib) {
+        showNotice('PDF.jsの読み込みに失敗しました。');
+        return;
+      }
+      const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+      pdfDoc = await loadingTask.promise;
+      totalPdfPages = pdfDoc.numPages;
+      buildSheetsAndTabs();
+      for (let p = 1; p <= totalPdfPages; p++) {
+        await renderPdfPageToCanvas(p);
+      }
+      updateVisiblePages();
+      showNotice(`公式PDF（${sourceLabel} / 全${totalPdfPages}ページ）を表示しました。`);
+    }
+
+    async function renderPdfPageToCanvas(pageNum) {
+      const canvas = document.getElementById(`pdf-canvas-${pageNum}`);
+      if (!canvas || !pdfDoc) return;
+      const page = await pdfDoc.getPage(pageNum);
+      const viewport = page.getViewport({ scale: 1 });
+      const scale = Math.min(BASE_W / viewport.width, BASE_H / viewport.height);
+      const scaledViewport = page.getViewport({ scale });
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      canvas.width = Math.round(BASE_W * dpr);
+      canvas.height = Math.round(BASE_H * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, BASE_W, BASE_H);
+
+      const offsetX = Math.round((BASE_W - scaledViewport.width) / 2);
+      const offsetY = Math.round((BASE_H - scaledViewport.height) / 2);
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
+      ctx.restore();
+    }
+
+    function drawFallbackPlaceholderCanvas(pageNum) {
+      const canvas = document.getElementById(`pdf-canvas-${pageNum}`);
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      canvas.width = Math.round(BASE_W * dpr);
+      canvas.height = Math.round(BASE_H * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, BASE_W, BASE_H);
+
+      ctx.strokeStyle = '#9ca3af';
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(24, 24, BASE_W - 48, BASE_H - 48);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#374151';
+      ctx.font = 'bold 15px "Yu Gothic", "Meiryo", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`別記様式第1 消火器具点検票（${pageNum}ページ目）`, BASE_W / 2, 120);
+
+      ctx.font = '12.5px "Yu Gothic", "Meiryo", sans-serif';
+      ctx.fillStyle = '#4b5563';
+      ctx.fillText('FESC公式PDF（fesc_form1_extinguisher.pdf）を同じフォルダに置くか、', BASE_W / 2, 160);
+      ctx.fillText('上部の「公式PDF読込」ボタンから公式PDFを選択すると、その様式を背景に表示できます。', BASE_W / 2, 184);
+    }
+
+    async function handlePdfUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        await loadPdfFromArrayBuffer(buf, file.name);
+      } catch (e) {
+        console.error(e);
+        showNotice('PDFファイルの読み込みに失敗しました。');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    /* =========================================================================
+       ページシート・オーバーレイ入力欄の生成
+       ========================================================================= */
+    function buildSheetsAndTabs() {
+      const tabsGroup = document.getElementById('pageTabsGroup');
+      const wrapper = document.getElementById('sheetsWrapper');
+      tabsGroup.innerHTML = '';
+      wrapper.innerHTML = '';
+
+      for (let p = 1; p <= totalPdfPages; p++) {
+        const tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.id = `tab-p${p}`;
+        tabBtn.className = 'top-btn';
+        tabBtn.textContent = `${p}枚目`;
+        tabBtn.onclick = () => {
+          appState.viewAll = false;
+          appState.activePage = p;
+          saveState();
+          updateVisiblePages();
+        };
+        tabsGroup.appendChild(tabBtn);
+
+        const box = document.createElement('div');
+        box.id = `box-p${p}`;
+        box.className = 'sheet-scale-box';
+
+        const sheet = document.createElement('section');
+        sheet.id = `sheet-p${p}`;
+        sheet.className = 'a4-sheet';
+
+        const canvas = document.createElement('canvas');
+        canvas.id = `pdf-canvas-${p}`;
+        canvas.className = 'pdf-bg-canvas';
+
+        const overlay = document.createElement('div');
+        overlay.id = `overlay-p${p}`;
+        overlay.className = 'form-overlay-layer';
+
+        sheet.appendChild(canvas);
+        sheet.appendChild(overlay);
+        box.appendChild(sheet);
+        wrapper.appendChild(box);
+
+        if (!pdfDoc) {
+          drawFallbackPlaceholderCanvas(p);
+        }
+        renderPageOverlayFields(p, overlay);
+      }
+
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.id = 'tab-all';
+      allBtn.className = 'top-btn';
+      allBtn.textContent = '全頁表示';
+      allBtn.onclick = () => {
+        appState.viewAll = true;
+        saveState();
+        updateVisiblePages();
+      };
+      tabsGroup.appendChild(allBtn);
+    }
+
+    function renderPageOverlayFields(pageNum, overlayEl) {
+      overlayEl.innerHTML = '';
+      const pageFields = DEFAULT_FIELDS.filter((f) => f.page === pageNum);
+
+      pageFields.forEach((field) => {
+        const rect = getFieldRect(field);
+        let el;
+
+        if (field.type === 'select') {
+          el = document.createElement('select');
+          el.className = 'overlay-select';
+          JUDGE_OPTIONS.forEach((optVal) => {
+            const opt = document.createElement('option');
+            opt.value = optVal;
+            opt.textContent = optVal === '' ? '—' : optVal;
+            el.appendChild(opt);
+          });
+          el.value = appState.values[field.key] ?? '';
+          el.addEventListener('change', () => {
+            appState.values[field.key] = el.value;
+            saveState();
+          });
+        } else {
+          el = document.createElement('input');
+          el.type = 'text';
+          el.className = `overlay-input ${field.align || ''}`.trim();
+          el.value = appState.values[field.key] ?? '';
+          el.addEventListener('input', () => {
+            appState.values[field.key] = el.value;
+            saveState();
+          });
+        }
+
+        el.id = `el-${field.id}`;
+        el.title = field.label;
+        applyRectStyle(el, rect);
+
+        // 枠位置調整モードでのドラッグ移動・選択
+        el.addEventListener('pointerdown', (ev) => {
+          if (!isLayoutEditMode) return;
+          ev.preventDefault();
+          selectFieldForInspector(field.id);
+          const scale = getCurrentScale();
+          const cur = getFieldRect(field);
+          dragInfo = {
+            fieldId: field.id,
+            el,
+            startX: ev.clientX,
+            startY: ev.clientY,
+            origX: cur.x,
+            origY: cur.y,
+            scale
+          };
+          el.setPointerCapture(ev.pointerId);
+        });
+
+        el.addEventListener('pointermove', (ev) => {
+          if (!isLayoutEditMode || !dragInfo || dragInfo.fieldId !== field.id) return;
+          const dx = Math.round((ev.clientX - dragInfo.startX) / dragInfo.scale);
+          const dy = Math.round((ev.clientY - dragInfo.startY) / dragInfo.scale);
+          const nextRect = {
+            ...getFieldRect(field),
+            x: Math.max(0, Math.min(BASE_W - 20, dragInfo.origX + dx)),
+            y: Math.max(0, Math.min(BASE_H - 16, dragInfo.origY + dy))
+          };
+          appState.customRects[field.id] = nextRect;
+          applyRectStyle(el, nextRect);
+          if (selectedFieldId === field.id) {
+            syncInspectorInputs(nextRect);
+          }
+        });
+
+        el.addEventListener('pointerup', () => {
+          if (dragInfo && dragInfo.fieldId === field.id) {
+            dragInfo = null;
+            saveState();
+          }
+        });
+
+        overlayEl.appendChild(el);
+      });
+    }
+
+    function applyRectStyle(el, rect) {
+      el.style.left = `${rect.x}px`;
+      el.style.top = `${rect.y}px`;
+      el.style.width = `${rect.w}px`;
+      el.style.height = `${rect.h}px`;
+      el.style.fontSize = `${rect.fs}px`;
+    }
+
+    /* =========================================================================
+       枠位置調整モード操作
+       ========================================================================= */
+    function toggleLayoutEditMode() {
+      isLayoutEditMode = !isLayoutEditMode;
+      document.body.classList.toggle('edit-layout-mode', isLayoutEditMode);
+      document.getElementById('toggleLayoutBtn')?.classList.toggle('rose', isLayoutEditMode);
+      if (isLayoutEditMode) {
+        showNotice('枠位置調整モード：枠をドラッグして移動し、右下のパネルで幅・高さ・文字サイズを微調整できます。');
+      } else {
+        dragInfo = null;
+        saveState();
+        showNotice('枠位置の調整を保存しました。');
+      }
+    }
+
+    function selectFieldForInspector(fieldId) {
+      selectedFieldId = fieldId;
+      document.querySelectorAll('.field-selected').forEach((n) => n.classList.remove('field-selected'));
+      const el = document.getElementById(`el-${fieldId}`);
+      if (el) el.classList.add('field-selected');
+      const field = DEFAULT_FIELDS.find((f) => f.id === fieldId);
+      const labelEl = document.getElementById('selectedFieldLabel');
+      if (labelEl) labelEl.textContent = field ? `選択中：${field.label}` : fieldId;
+      if (field) syncInspectorInputs(getFieldRect(field));
+    }
+
+    function syncInspectorInputs(rect) {
+      document.getElementById('insp_x').value = Math.round(rect.x);
+      document.getElementById('insp_y').value = Math.round(rect.y);
+      document.getElementById('insp_w').value = Math.round(rect.w);
+      document.getElementById('insp_h').value = Math.round(rect.h);
+      document.getElementById('insp_fs').value = rect.fs;
+    }
+
+    function updateFieldFromInspector() {
+      if (!selectedFieldId) return;
+      const field = DEFAULT_FIELDS.find((f) => f.id === selectedFieldId);
+      if (!field) return;
+      const nextRect = {
+        x: Number(document.getElementById('insp_x').value) || 0,
+        y: Number(document.getElementById('insp_y').value) || 0,
+        w: Math.max(16, Number(document.getElementById('insp_w').value) || 40),
+        h: Math.max(14, Number(document.getElementById('insp_h').value) || 20),
+        fs: Math.max(7, Number(document.getElementById('insp_fs').value) || 10)
+      };
+      appState.customRects[field.id] = nextRect;
+      const el = document.getElementById(`el-${field.id}`);
+      if (el) applyRectStyle(el, nextRect);
+      saveState();
+    }
+
+    function resetSelectedFieldRect() {
+      if (!selectedFieldId) return;
+      delete appState.customRects[selectedFieldId];
+      saveState();
+      const field = DEFAULT_FIELDS.find((f) => f.id === selectedFieldId);
+      if (field) {
+        const rect = getFieldRect(field);
+        const el = document.getElementById(`el-${field.id}`);
+        if (el) applyRectStyle(el, rect);
+        syncInspectorInputs(rect);
+      }
+    }
+
+    function resetAllFieldRects() {
+      appState.customRects = {};
+      saveState();
+      buildSheetsAndTabs();
+      if (pdfDoc) {
+        for (let p = 1; p <= totalPdfPages; p++) renderPdfPageToCanvas(p);
+      }
+      updateVisiblePages();
+      showNotice('すべての枠位置を初期状態に戻しました。');
+    }
+
+    /* =========================================================================
+       基本初期値・表示倍率・PNG・JSON
        ========================================================================= */
     function openDefaultsModal() {
       const d = appState.defaults;
@@ -554,9 +883,6 @@
       document.getElementById('def_inspectorName').value = d.inspectorName || '';
       document.getElementById('def_companyName').value = d.companyName || '';
       document.getElementById('def_companyTel').value = d.companyTel || '';
-      document.getElementById('def_companyAddress').value = d.companyAddress || '';
-      document.getElementById('def_defaultJudge').value = d.defaultJudge ?? '○';
-      document.getElementById('def_defaultNote').value = d.defaultNote || '';
       document.getElementById('defaultsModal').classList.add('open');
     }
 
@@ -575,399 +901,43 @@
         licenseNo: document.getElementById('def_licenseNo').value.trim(),
         inspectorName: document.getElementById('def_inspectorName').value.trim(),
         companyName: document.getElementById('def_companyName').value.trim(),
-        companyTel: document.getElementById('def_companyTel').value.trim(),
-        companyAddress: document.getElementById('def_companyAddress').value.trim(),
-        defaultJudge: document.getElementById('def_defaultJudge').value,
-        defaultNote: document.getElementById('def_defaultNote').value.trim()
+        companyTel: document.getElementById('def_companyTel').value.trim()
       };
       saveState();
       closeDefaultsModal();
-      showNotice('基本初期値を保存しました。「基本初期値入力」で反映できます。');
+      showNotice('基本初期値を保存しました。');
     }
 
     function applyBasicDefaults() {
       const d = appState.defaults;
-      const h = appState.header;
-      if (d.facilityName) h.facilityName = d.facilityName;
-      if (d.address) h.address = d.address;
-      if (d.manager) h.manager = d.manager;
-      if (d.witness) h.witness = d.witness;
-      if (d.inspectionType) h.inspectionType = d.inspectionType;
-      if (d.inspectionDate) h.inspectionDate = d.inspectionDate;
-      if (d.licenseNo) h.licenseNo = d.licenseNo;
-      if (d.inspectorName) h.inspectorName = d.inspectorName;
-      if (d.companyName) h.companyName = d.companyName;
-      if (d.companyTel) h.companyTel = d.companyTel;
-      if (d.companyAddress) h.companyAddress = d.companyAddress;
-      if (d.defaultNote) h.remarks = d.defaultNote;
-
-      if (d.defaultJudge) {
-        Object.values(appState.items).forEach((row) => {
-          if (!row.judge) row.judge = d.defaultJudge;
-        });
-      }
+      Object.entries(d).forEach(([k, v]) => {
+        if (v) appState.values[k] = v;
+      });
       saveState();
-      renderAllSheets();
-      showNotice('基本初期値を消火器具点検票へ反映しました。');
-    }
-
-    /* =========================================================================
-       Canvas 固定様式背景描画（1枚目・2枚目）
-       ========================================================================= */
-    function setupHighDpiCanvas(canvas) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      canvas.width = Math.round(BASE_W * dpr);
-      canvas.height = Math.round(BASE_H * dpr);
-      const ctx = canvas.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, BASE_W, BASE_H);
-      ctx.strokeStyle = '#111111';
-      ctx.fillStyle = '#111111';
-      ctx.lineWidth = 0.85;
-      return ctx;
-    }
-
-    function drawLine(ctx, x1, y1, x2, y2, lw = 0.8) {
-      ctx.save();
-      ctx.lineWidth = lw;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    function drawRect(ctx, x, y, w, h, lw = 0.85) {
-      ctx.save();
-      ctx.lineWidth = lw;
-      ctx.strokeRect(x, y, w, h);
-      ctx.restore();
-    }
-
-    function drawText(ctx, text, x, y, opts = {}) {
-      ctx.save();
-      const { size = 9.5, bold = false, align = 'left', baseline = 'middle', color = '#111111' } = opts;
-      ctx.font = `${bold ? 'bold ' : ''}${size}px "Yu Mincho", "Hiragino Mincho ProN", "MS PMincho", serif`;
-      ctx.fillStyle = color;
-      ctx.textAlign = align;
-      ctx.textBaseline = baseline;
-      ctx.fillText(text, x, y);
-      ctx.restore();
-    }
-
-    function drawVerticalText(ctx, text, cx, yStart, yEnd, size = 8.6) {
-      const chars = Array.from(text);
-      if (!chars.length) return;
-      const totalH = yEnd - yStart;
-      const step = Math.min(size + 2.4, totalH / (chars.length + 0.35));
-      const startY = yStart + (totalH - step * (chars.length - 1)) / 2;
-      chars.forEach((ch, idx) => {
-        drawText(ctx, ch, cx, startY + idx * step, { size, align: 'center', baseline: 'middle' });
-      });
-    }
-
-    function drawPage1Canvas(canvas) {
-      const ctx = setupHighDpiCanvas(canvas);
-      const L = 32, R = 762, W = R - L;
-
-      drawText(ctx, '別記様式第1', L, 24, { size: 9.5 });
-      drawText(ctx, '様式1　消 火 器 具 点 検 票', BASE_W / 2, 40, { size: 15, bold: true, align: 'center' });
-
-      // 上部基本情報枠
-      const hTop = 58, hBot = 198;
-      drawRect(ctx, L, hTop, W, hBot - hTop, 1.05);
-
-      const xVert1 = L + 28, xVert2 = L + 96, xMid = L + 368, xRLabel = L + 442;
-      const xSubLabel = xRLabel + 36, xTelLabel = L + 590, xTelVal = L + 620;
-      const y1 = hTop + 28, y2 = hTop + 56, y3 = y2 + 28, y4 = y3 + 28;
-
-      drawLine(ctx, L, y2, R, y2, 0.85);
-      drawLine(ctx, xVert1, hTop, xVert1, hBot, 0.8);
-      drawLine(ctx, xVert2, hTop, xVert2, hBot, 0.8);
-      drawLine(ctx, xMid, hTop, xMid, hBot, 0.85);
-      drawLine(ctx, xRLabel, hTop, xRLabel, hBot, 0.8);
-
-      drawLine(ctx, xVert1, y1, R, y1, 0.75);
-      drawVerticalText(ctx, '防火対象物', (L + xVert1) / 2, hTop + 2, y2 - 2, 8.2);
-      drawText(ctx, '名  称', (xVert1 + xVert2) / 2, hTop + 14, { size: 8.8, align: 'center' });
-      drawText(ctx, '所  在', (xVert1 + xVert2) / 2, y1 + 14, { size: 8.8, align: 'center' });
-      drawText(ctx, '防火管理者', (xMid + xRLabel) / 2, hTop + 14, { size: 8.6, align: 'center' });
-      drawText(ctx, '立 会 者', (xMid + xRLabel) / 2, y1 + 14, { size: 8.8, align: 'center' });
-
-      drawLine(ctx, L, y3, R, y3, 0.75);
-      drawLine(ctx, xVert1, y4, R, y4, 0.75);
-
-      drawText(ctx, '点検種別', (L + xVert2) / 2, y2 + 14, { size: 8.8, align: 'center' });
-      drawText(ctx, '点検年月日', (xMid + xRLabel) / 2, y2 + 14, { size: 8.6, align: 'center' });
-
-      drawVerticalText(ctx, '点検者', (L + xVert1) / 2, y3 + 3, hBot - 3, 8.6);
-      drawText(ctx, '資格番号', (xVert1 + xVert2) / 2, y3 + 14, { size: 8.6, align: 'center' });
-      drawText(ctx, '氏  名', (xVert1 + xVert2) / 2, y4 + 14, { size: 8.8, align: 'center' });
-
-      drawText(ctx, '所属会社', (xMid + xRLabel) / 2, (y3 + hBot) / 2, { size: 8.6, align: 'center' });
-      drawLine(ctx, xSubLabel, y3, xSubLabel, hBot, 0.75);
-      drawText(ctx, '社名', (xRLabel + xSubLabel) / 2, y3 + 14, { size: 8.4, align: 'center' });
-      drawText(ctx, '住所', (xRLabel + xSubLabel) / 2, y4 + 14, { size: 8.4, align: 'center' });
-      drawLine(ctx, xTelLabel, y4, xTelLabel, hBot, 0.75);
-      drawLine(ctx, xTelVal, y4, xTelVal, hBot, 0.75);
-      drawText(ctx, 'TEL', (xTelLabel + xTelVal) / 2, y4 + 14, { size: 8.2, align: 'center' });
-
-      // 点検結果テーブル
-      const tTop = 208, headH = 28, numRows = EXTINGUISHER_ITEMS.length, rowH = 66;
-      const tBot = tTop + headH + rowH * numRows;
-      drawRect(ctx, L, tTop, W, tBot - tTop, 1.05);
-      drawLine(ctx, L, tTop + headH, R, tTop + headH, 0.9);
-
-      const cCat = L + 34;
-      const cItem = cCat + 225;
-      const cSpec = cItem + 115;
-      const cJudge = cSpec + 60;
-      const cDefect = cJudge + 148;
-
-      [cCat, cItem, cSpec, cJudge, cDefect].forEach((x) => drawLine(ctx, x, tTop, x, tBot, 0.8));
-
-      drawText(ctx, '区分', (L + cCat) / 2, tTop + headH / 2, { size: 8.8, bold: true, align: 'center' });
-      drawText(ctx, '点  検  項  目', (cCat + cItem) / 2, tTop + headH / 2, { size: 9.5, bold: true, align: 'center' });
-      drawText(ctx, '種別・仕様等', (cItem + cSpec) / 2, tTop + headH / 2, { size: 8.8, bold: true, align: 'center' });
-      drawText(ctx, '判 定', (cSpec + cJudge) / 2, tTop + headH / 2, { size: 9.5, bold: true, align: 'center' });
-      drawText(ctx, '不 良 内 容', (cJudge + cDefect) / 2, tTop + headH / 2, { size: 9.5, bold: true, align: 'center' });
-      drawText(ctx, '措 置 内 容', (cDefect + R) / 2, tTop + headH / 2, { size: 9.5, bold: true, align: 'center' });
-
-      const bodyY = tTop + headH;
-      for (let i = 0; i < numRows; i++) {
-        const y = bodyY + rowH * i;
-        if (i > 0) drawLine(ctx, cCat, y, R, y, 0.75);
+      buildSheetsAndTabs();
+      if (pdfDoc) {
+        for (let p = 1; p <= totalPdfPages; p++) renderPdfPageToCanvas(p);
       }
-      // 区分縦書き（外観点検 0-5 / 機能点検 6-8 / 簡易 9）
-      drawLine(ctx, L, bodyY + rowH * 6, cCat, bodyY + rowH * 6, 0.8);
-      drawLine(ctx, L, bodyY + rowH * 9, cCat, bodyY + rowH * 9, 0.8);
-      drawVerticalText(ctx, '外観点検', (L + cCat) / 2, bodyY + 10, bodyY + rowH * 6 - 10, 8.8);
-      drawVerticalText(ctx, '機能点検', (L + cCat) / 2, bodyY + rowH * 6 + 10, bodyY + rowH * 9 - 10, 8.8);
-      drawVerticalText(ctx, '簡易', (L + cCat) / 2, bodyY + rowH * 9 + 6, tBot - 6, 8.5);
-
-      // 備考・集計欄
-      const remTop = tBot + 10;
-      const remBoxH = 98;
-      drawRect(ctx, L, remTop, W, remBoxH, 0.9);
-      drawText(ctx, '備考・特記事項', L + 6, remTop + 12, { size: 8.8, bold: true });
-      drawLine(ctx, L, remTop + 22, R, remTop + 22, 0.7);
-      drawText(
-        ctx,
-        '※ 判定記号：○（良）　×（不良）　／（該当なし）　※（耐圧性能点検対象等）',
-        L + 6,
-        remTop + remBoxH + 10,
-        { size: 8.2 }
-      );
+      updateVisiblePages();
+      showNotice('基本初期値を反映しました。');
     }
 
-    function drawPage2Canvas(canvas) {
-      const ctx = setupHighDpiCanvas(canvas);
-      const L = 32, R = 762, W = R - L;
-
-      drawText(ctx, '別記様式第1（その2）', L, 24, { size: 9.5 });
-      drawText(ctx, '消火器具 設置内訳・配置明細表', BASE_W / 2, 42, { size: 14, bold: true, align: 'center' });
-
-      // 集計バー
-      const sumTop = 62, sumH = 32;
-      drawRect(ctx, L, sumTop, W, sumH, 0.9);
-      drawLine(ctx, L + 243, sumTop, L + 243, sumTop + sumH, 0.8);
-      drawLine(ctx, L + 486, sumTop, L + 486, sumTop + sumH, 0.8);
-      drawText(ctx, '設置総本数：', L + 10, sumTop + 16, { size: 9.2, bold: true });
-      drawText(ctx, '良（○）本数：', L + 253, sumTop + 16, { size: 9.2, bold: true });
-      drawText(ctx, '不良（×）本数：', L + 496, sumTop + 16, { size: 9.2, bold: true });
-
-      // 明細テーブル
-      const tTop = 104, headH = 30, rowH = 52;
-      const tBot = tTop + headH + rowH * BREAKDOWN_ROWS_COUNT;
-      drawRect(ctx, L, tTop, W, tBot - tTop, 1.0);
-      drawLine(ctx, L, tTop + headH, R, tTop + headH, 0.9);
-
-      const cols = [
-        L + 36,   // No.
-        L + 92,   // 階
-        L + 235,  // 設置場所
-        L + 370,  // 消火器具の種別
-        L + 475,  // 型式・能力単位
-        L + 545,  // 製造年
-        L + 595,  // 本数
-        L + 645   // 判定 / 備考
-      ];
-      cols.forEach((x) => drawLine(ctx, x, tTop, x, tBot, 0.8));
-
-      drawText(ctx, 'No.', (L + cols[0]) / 2, tTop + headH / 2, { size: 8.8, bold: true, align: 'center' });
-      drawText(ctx, '階', (cols[0] + cols[1]) / 2, tTop + headH / 2, { size: 8.8, bold: true, align: 'center' });
-      drawText(ctx, '設 置 場 所', (cols[1] + cols[2]) / 2, tTop + headH / 2, { size: 9, bold: true, align: 'center' });
-      drawText(ctx, '消火器具の種別', (cols[2] + cols[3]) / 2, tTop + headH / 2, { size: 8.8, bold: true, align: 'center' });
-      drawText(ctx, '型式・能力', (cols[3] + cols[4]) / 2, tTop + headH / 2, { size: 8.6, bold: true, align: 'center' });
-      drawText(ctx, '製造年', (cols[4] + cols[5]) / 2, tTop + headH / 2, { size: 8.6, bold: true, align: 'center' });
-      drawText(ctx, '本数', (cols[5] + cols[6]) / 2, tTop + headH / 2, { size: 8.6, bold: true, align: 'center' });
-      drawText(ctx, '判定', (cols[6] + cols[7]) / 2, tTop + headH / 2, { size: 8.6, bold: true, align: 'center' });
-      drawText(ctx, '備  考', (cols[7] + R) / 2, tTop + headH / 2, { size: 8.8, bold: true, align: 'center' });
-
-      const bodyY = tTop + headH;
-      for (let i = 0; i < BREAKDOWN_ROWS_COUNT; i++) {
-        const y = bodyY + rowH * i;
-        if (i > 0) drawLine(ctx, L, y, R, y, 0.75);
-        drawText(ctx, String(i + 1), (L + cols[0]) / 2, y + rowH / 2, { size: 9, align: 'center' });
+    function updateVisiblePages() {
+      for (let p = 1; p <= totalPdfPages; p++) {
+        const box = document.getElementById(`box-p${p}`);
+        const tab = document.getElementById(`tab-p${p}`);
+        const visible = appState.viewAll || appState.activePage === p;
+        if (box) box.style.display = visible ? '' : 'none';
+        if (tab) tab.classList.toggle('active', !appState.viewAll && appState.activePage === p);
       }
-    }
-
-    /* =========================================================================
-       枠内入力フィールド生成
-       ========================================================================= */
-    function addTextField(ov, x, y, w, h, getVal, setVal, opts = {}) {
-      const { align = '', fontSize = null } = opts;
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.value = getVal() ?? '';
-      inp.className = `overlay-input ${align}`.trim();
-      inp.style.left = `${x + 1}px`;
-      inp.style.top = `${y + 1}px`;
-      inp.style.width = `${Math.max(10, w - 2)}px`;
-      inp.style.height = `${Math.max(12, h - 2)}px`;
-      const fz = fontSize || Math.max(9.5, Math.min(11.5, h * 0.44));
-      inp.style.fontSize = `${fz}px`;
-      inp.dataset.bx = String(x);
-      inp.dataset.by = String(y);
-      inp.dataset.bw = String(w);
-      inp.dataset.bh = String(h);
-      inp.dataset.fz = String(fz);
-
-      inp.addEventListener('input', () => {
-        setVal(inp.value);
-        saveState();
-      });
-
-      ov.appendChild(inp);
-      return inp;
-    }
-
-    function addJudgeSelect(ov, x, y, w, h, getVal, setVal) {
-      const sel = document.createElement('select');
-      sel.className = 'overlay-select';
-      sel.style.left = `${x + 2}px`;
-      sel.style.top = `${y + Math.max(2, (h - 22) / 2)}px`;
-      sel.style.width = `${Math.max(24, w - 4)}px`;
-      sel.style.height = `${Math.min(24, Math.max(18, h - 4))}px`;
-      sel.style.fontSize = '11px';
-      sel.style.textAlign = 'center';
-      sel.dataset.bx = String(x);
-      sel.dataset.by = String(y);
-      sel.dataset.bw = String(w);
-      sel.dataset.bh = String(h);
-      sel.dataset.fz = '11';
-
-      JUDGE_OPTIONS.forEach((optVal) => {
-        const option = document.createElement('option');
-        option.value = optVal;
-        option.textContent = optVal === '' ? '—' : optVal;
-        sel.appendChild(option);
-      });
-
-      sel.value = getVal() ?? '';
-      sel.addEventListener('change', () => {
-        setVal(sel.value);
-        saveState();
-      });
-
-      ov.appendChild(sel);
-      return sel;
-    }
-
-    function renderPage1Overlay() {
-      const ov = document.getElementById('overlay-p1');
-      ov.innerHTML = '';
-      const L = 32, R = 762, W = R - L;
-      const hTop = 58, xVert2 = L + 96, xMid = L + 368, xRLabel = L + 442;
-      const xSubLabel = xRLabel + 36, xTelLabel = L + 590, xTelVal = L + 620;
-      const y1 = hTop + 28, y2 = hTop + 56, y3 = y2 + 28, y4 = y3 + 28;
-      const h = appState.header;
-
-      addTextField(ov, xVert2, hTop, xMid - xVert2, 28, () => h.facilityName, (v) => (h.facilityName = v));
-      addTextField(ov, xRLabel, hTop, R - xRLabel, 28, () => h.manager, (v) => (h.manager = v));
-
-      addTextField(ov, xVert2, y1, xMid - xVert2, 28, () => h.address, (v) => (h.address = v));
-      addTextField(ov, xRLabel, y1, R - xRLabel, 28, () => h.witness, (v) => (h.witness = v));
-
-      addTextField(ov, xVert2, y2, xMid - xVert2, 28, () => h.inspectionType, (v) => (h.inspectionType = v), { align: 'center' });
-      addTextField(ov, xRLabel, y2, R - xRLabel, 28, () => h.inspectionDate, (v) => (h.inspectionDate = v), { align: 'center' });
-
-      addTextField(ov, xVert2, y3, xMid - xVert2, 28, () => h.licenseNo, (v) => (h.licenseNo = v), { align: 'center' });
-      addTextField(ov, xSubLabel, y3, R - xSubLabel, 28, () => h.companyName, (v) => (h.companyName = v));
-
-      addTextField(ov, xVert2, y4, xMid - xVert2, 28, () => h.inspectorName, (v) => (h.inspectorName = v), { align: 'center' });
-      addTextField(ov, xSubLabel, y4, xTelLabel - xSubLabel, 28, () => h.companyAddress, (v) => (h.companyAddress = v));
-      addTextField(ov, xTelVal, y4, R - xTelVal, 28, () => h.companyTel, (v) => (h.companyTel = v));
-
-      const tTop = 208, headH = 28, rowH = 66, bodyY = tTop + headH;
-      const cCat = L + 34, cItem = cCat + 225, cSpec = cItem + 115, cJudge = cSpec + 60, cDefect = cJudge + 148;
-
-      EXTINGUISHER_ITEMS.forEach((def, i) => {
-        const y = bodyY + rowH * i;
-        const rowObj = appState.items[`r_${i}`];
-        addTextField(ov, cCat, y, cItem - cCat, rowH, () => rowObj.itemLabel, (v) => (rowObj.itemLabel = v), { fontSize: 10 });
-        addTextField(ov, cItem, y, cSpec - cItem, rowH, () => rowObj.spec, (v) => (rowObj.spec = v), { align: 'center', fontSize: 10 });
-        addJudgeSelect(ov, cSpec, y, cJudge - cSpec, rowH, () => rowObj.judge, (v) => (rowObj.judge = v));
-        addTextField(ov, cJudge, y, cDefect - cJudge, rowH, () => rowObj.defect, (v) => (rowObj.defect = v), { fontSize: 10 });
-        addTextField(ov, cDefect, y, R - cDefect, rowH, () => rowObj.action, (v) => (rowObj.action = v), { fontSize: 10 });
-      });
-
-      const remTop = bodyY + rowH * EXTINGUISHER_ITEMS.length + 10;
-      addTextField(ov, L, remTop + 23, W, 74, () => h.remarks, (v) => (h.remarks = v), { fontSize: 10.5 });
-    }
-
-    function renderPage2Overlay() {
-      const ov = document.getElementById('overlay-p2');
-      ov.innerHTML = '';
-      const L = 32, R = 762;
-      const sumTop = 62, sumH = 32;
-      const h = appState.header;
-
-      addTextField(ov, L + 95, sumTop, 140, sumH, () => h.totalCount, (v) => (h.totalCount = v), { align: 'center', fontSize: 11 });
-      addTextField(ov, L + 345, sumTop, 135, sumH, () => h.passCount, (v) => (h.passCount = v), { align: 'center', fontSize: 11 });
-      addTextField(ov, L + 595, sumTop, 130, sumH, () => h.failCount, (v) => (h.failCount = v), { align: 'center', fontSize: 11 });
-
-      const tTop = 104, headH = 30, rowH = 52, bodyY = tTop + headH;
-      const cols = [L + 36, L + 92, L + 235, L + 370, L + 475, L + 545, L + 595, L + 645];
-
-      for (let i = 0; i < BREAKDOWN_ROWS_COUNT; i++) {
-        const y = bodyY + rowH * i;
-        const b = appState.breakdown[i];
-        addTextField(ov, cols[0], y, cols[1] - cols[0], rowH, () => b.floor, (v) => (b.floor = v), { align: 'center', fontSize: 10 });
-        addTextField(ov, cols[1], y, cols[2] - cols[1], rowH, () => b.location, (v) => (b.location = v), { fontSize: 10 });
-        addTextField(ov, cols[2], y, cols[3] - cols[2], rowH, () => b.extType, (v) => (b.extType = v), { fontSize: 10 });
-        addTextField(ov, cols[3], y, cols[4] - cols[3], rowH, () => b.model, (v) => (b.model = v), { align: 'center', fontSize: 10 });
-        addTextField(ov, cols[4], y, cols[5] - cols[4], rowH, () => b.mfgYear, (v) => (b.mfgYear = v), { align: 'center', fontSize: 10 });
-        addTextField(ov, cols[5], y, cols[6] - cols[5], rowH, () => b.qty, (v) => (b.qty = v), { align: 'center', fontSize: 10 });
-        addJudgeSelect(ov, cols[6], y, cols[7] - cols[6], rowH, () => b.judge, (v) => (b.judge = v));
-        addTextField(ov, cols[7], y, R - cols[7], rowH, () => b.note, (v) => (b.note = v), { fontSize: 9.5 });
-      }
-    }
-
-    function renderAllSheets() {
-      drawPage1Canvas(document.getElementById('canvas-p1'));
-      drawPage2Canvas(document.getElementById('canvas-p2'));
-      renderPage1Overlay();
-      renderPage2Overlay();
-      updatePageVisibility();
-    }
-
-    function setPageView(mode) {
-      appState.pageView = mode;
-      saveState();
-      updatePageVisibility();
-    }
-
-    function updatePageVisibility() {
-      const pv = appState.pageView || 'p1';
-      document.getElementById('tab-p1')?.classList.toggle('active', pv === 'p1');
-      document.getElementById('tab-p2')?.classList.toggle('active', pv === 'p2');
-      document.getElementById('tab-all')?.classList.toggle('active', pv === 'all');
-
-      document.getElementById('box-p1').style.display = (pv === 'p1' || pv === 'all') ? '' : 'none';
-      document.getElementById('box-p2').style.display = (pv === 'p2' || pv === 'all') ? '' : 'none';
+      document.getElementById('tab-all')?.classList.toggle('active', Boolean(appState.viewAll));
       updateResponsiveScale();
+    }
+
+    function getCurrentScale() {
+      const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+      const availW = Math.max(280, vw - 12);
+      return appState.zoomMode === '100' ? 1 : Math.min(1, availW / BASE_W);
     }
 
     function setZoomMode(mode) {
@@ -979,101 +949,94 @@
     }
 
     function updateResponsiveScale() {
-      const vw = window.innerWidth || document.documentElement.clientWidth || 390;
-      const availW = Math.max(280, vw - 12);
-      const scale = appState.zoomMode === 'fit' ? Math.min(1, availW / BASE_W) : 1;
+      const scale = getCurrentScale();
       const scaledW = Math.round(BASE_W * scale);
       const scaledH = Math.round(BASE_H * scale);
-
-      ['p1', 'p2'].forEach((pid) => {
-        const box = document.getElementById(`box-${pid}`);
-        const sheet = document.getElementById(`sheet-${pid}`);
+      for (let p = 1; p <= totalPdfPages; p++) {
+        const box = document.getElementById(`box-p${p}`);
+        const sheet = document.getElementById(`sheet-p${p}`);
         if (!box || !sheet) return;
         box.style.width = `${scaledW}px`;
         box.style.height = `${scaledH}px`;
         sheet.style.transform = scale < 1 ? `scale(${scale})` : 'none';
-      });
-    }
-
-    function clearFormFields() {
-      const savedDefaults = { ...appState.defaults };
-      appState = createInitialState();
-      appState.defaults = savedDefaults;
-      saveState();
-      renderAllSheets();
-      showNotice('消火器具点検票の入力欄を白紙クリアしました。');
-    }
-
-    /* =========================================================================
-       PNG・JSON・Word（.docx）流し込み出力
-       ========================================================================= */
-    function saveCurrentPageImage() {
-      try {
-        const pid = appState.pageView === 'p2' ? 'p2' : 'p1';
-        const srcCanvas = document.getElementById(`canvas-${pid}`);
-        const ov = document.getElementById(`overlay-${pid}`);
-        const outCanvas = document.createElement('canvas');
-        outCanvas.width = BASE_W * 2;
-        outCanvas.height = BASE_H * 2;
-        const ctx = outCanvas.getContext('2d');
-        ctx.scale(2, 2);
-        ctx.drawImage(srcCanvas, 0, 0, BASE_W, BASE_H);
-
-        ov.querySelectorAll('input.overlay-input, select.overlay-select').forEach((el) => {
-          const val = el.value;
-          if (!val) return;
-          const bx = Number(el.dataset.bx || 0);
-          const by = Number(el.dataset.by || 0);
-          const bw = Number(el.dataset.bw || 0);
-          const bh = Number(el.dataset.bh || 0);
-          const fz = Number(el.dataset.fz || 10.5);
-
-          ctx.save();
-          ctx.font = `${fz}px "Yu Mincho", "Hiragino Mincho ProN", "MS PMincho", serif`;
-          ctx.fillStyle = '#111111';
-          ctx.textBaseline = 'middle';
-          if (el.tagName === 'SELECT' || el.classList.contains('center')) {
-            ctx.textAlign = 'center';
-            ctx.fillText(val, bx + bw / 2, by + bh / 2);
-          } else {
-            ctx.textAlign = 'left';
-            ctx.fillText(val, bx + 2, by + bh / 2);
-          }
-          ctx.restore();
-        });
-
-        const link = document.createElement('a');
-        link.download = `別記様式第1_消火器具点検票_${pid}.png`;
-        link.href = outCanvas.toDataURL('image/png');
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        showNotice('PNG画像を保存しました。');
-      } catch (e) {
-        console.error(e);
-        showNotice('PNG画像の保存に失敗しました。');
       }
+    }
+
+    function clearInputValues() {
+      appState.values = {};
+      saveState();
+      buildSheetsAndTabs();
+      if (pdfDoc) {
+        for (let p = 1; p <= totalPdfPages; p++) renderPdfPageToCanvas(p);
+      }
+      updateVisiblePages();
+      showNotice('入力内容をクリアしました。');
+    }
+
+    function saveCurrentPageImage() {
+      const p = appState.activePage || 1;
+      const bgCanvas = document.getElementById(`pdf-canvas-${p}`);
+      if (!bgCanvas) return;
+
+      const out = document.createElement('canvas');
+      out.width = BASE_W * 2;
+      out.height = BASE_H * 2;
+      const ctx = out.getContext('2d');
+      ctx.scale(2, 2);
+      ctx.drawImage(bgCanvas, 0, 0, BASE_W, BASE_H);
+
+      DEFAULT_FIELDS.filter((f) => f.page === p).forEach((field) => {
+        const val = appState.values[field.key];
+        if (!val) return;
+        const rect = getFieldRect(field);
+        ctx.save();
+        ctx.font = `${rect.fs}px "Yu Mincho", "Hiragino Mincho ProN", "MS PMincho", serif`;
+        ctx.fillStyle = '#111111';
+        ctx.textBaseline = 'middle';
+        if (field.type === 'select' || field.align === 'center') {
+          ctx.textAlign = 'center';
+          ctx.fillText(val, rect.x + rect.w / 2, rect.y + rect.h / 2);
+        } else {
+          ctx.textAlign = 'left';
+          ctx.fillText(val, rect.x + 2, rect.y + rect.h / 2);
+        }
+        ctx.restore();
+      });
+
+      const a = document.createElement('a');
+      a.download = `別記様式第1_消火器具点検票_${p}枚目.png`;
+      a.href = out.toDataURL('image/png');
+      a.click();
+      showNotice(`${p}枚目のPNG画像を保存しました。`);
     }
 
     function exportJsonData() {
       const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
-      triggerBlobDownload(blob, 'extinguisher_form1_data.json');
-      showNotice('消火器具点検票データをJSON保存しました。');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'extinguisher_pdf_overlay.json';
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     function importJsonData(event) {
       const file = event.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const parsed = JSON.parse(String(reader.result));
           localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
           appState = loadState();
-          renderAllSheets();
+          buildSheetsAndTabs();
+          if (pdfDoc) {
+            for (let p = 1; p <= totalPdfPages; p++) await renderPdfPageToCanvas(p);
+          }
+          updateVisiblePages();
           showNotice('JSONデータを読み込みました。');
         } catch (e) {
-          showNotice('JSONファイルの形式が正しくありません。');
+          showNotice('JSONの読み込みに失敗しました。');
         } finally {
           event.target.value = '';
         }
@@ -1081,188 +1044,21 @@
       reader.readAsText(file, 'UTF-8');
     }
 
-    function handleDocxTemplateUpload(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (reader.result instanceof ArrayBuffer) {
-          uploadedDocxTemplateBuffer = reader.result;
-          uploadedDocxTemplateName = file.name;
-          showNotice(`Wordテンプレート「${file.name}」を読み込みました。`);
-        }
-        event.target.value = '';
-      };
-      reader.readAsArrayBuffer(file);
-    }
-
-    function escapeXmlText(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&apos;');
-    }
-
-    function xmlParagraph(text, opts = {}) {
-      const { size = 18, bold = false, align = 'left' } = opts;
-      const jcXml = align !== 'left' ? `<w:jc w:val="${align}"/>` : '';
-      const bXml = bold ? '<w:b/><w:bCs/>' : '';
-      return `<w:p><w:pPr>${jcXml}<w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="MS Mincho" w:eastAsia="MS Mincho" w:hAnsi="MS Mincho"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${bXml}</w:rPr><w:t xml:space="preserve">${escapeXmlText(text)}</w:t></w:r></w:p>`;
-    }
-
-    function xmlCell(text, widthDxa, opts = {}) {
-      const { size = 15, bold = false, align = 'center' } = opts;
-      return `<w:tc><w:tcPr><w:tcW w:w="${widthDxa}" w:type="dxa"/><w:tcMar><w:top w:w="25" w:type="dxa"/><w:bottom w:w="25" w:type="dxa"/><w:left w:w="45" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>${xmlParagraph(text, { size, bold, align })}</w:tc>`;
-    }
-
-    function xmlTableBorders() {
-      return `<w:tblBorders><w:top w:val="single" w:sz="6" w:space="0" w:color="111111"/><w:bottom w:val="single" w:sz="6" w:space="0" w:color="111111"/><w:left w:val="single" w:sz="6" w:space="0" w:color="111111"/><w:right w:val="single" w:sz="6" w:space="0" w:color="111111"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="111111"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="111111"/></w:tblBorders>`;
-    }
-
-    function buildMergeDict() {
-      const h = appState.header;
-      const d = appState.defaults;
-      const dict = {
-        name: h.facilityName || d.facilityName || '',
-        location: h.address || d.address || '',
-        manager: h.manager || d.manager || '',
-        witness: h.witness || d.witness || '',
-        inspection_type: h.inspectionType || d.inspectionType || '',
-        inspection_date: h.inspectionDate || d.inspectionDate || '',
-        license_no: h.licenseNo || d.licenseNo || '',
-        inspector_name: h.inspectorName || d.inspectorName || '',
-        company_name: h.companyName || d.companyName || '',
-        company_address: h.companyAddress || d.companyAddress || '',
-        company_tel: h.companyTel || d.companyTel || '',
-        remarks: h.remarks || '',
-        total_count: h.totalCount || '',
-        pass_count: h.passCount || '',
-        fail_count: h.failCount || ''
-      };
-      EXTINGUISHER_ITEMS.forEach((_, i) => {
-        const r = appState.items[`r_${i}`] || {};
-        dict[`item_${i + 1}`] = r.itemLabel || '';
-        dict[`spec_${i + 1}`] = r.spec || '';
-        dict[`judge_${i + 1}`] = r.judge || '';
-        dict[`defect_${i + 1}`] = r.defect || '';
-        dict[`action_${i + 1}`] = r.action || '';
-      });
-      return dict;
-    }
-
-    function replaceMergeKeysInXml(xmlText, dict) {
-      return xmlText.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (_, key) =>
-        Object.prototype.hasOwnProperty.call(dict, key) ? escapeXmlText(dict[key]) : ''
-      );
-    }
-
-    async function exportWordDocx() {
-      try {
-        if (typeof JSZip === 'undefined') {
-          showNotice('Word出力に必要なJSZipが読み込まれていません。');
-          return;
-        }
-        const dict = buildMergeDict();
-
-        if (uploadedDocxTemplateBuffer) {
-          const zip = await JSZip.loadAsync(uploadedDocxTemplateBuffer);
-          const xmlPaths = Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p));
-          for (const p of xmlPaths) {
-            const orig = await zip.file(p).async('string');
-            zip.file(p, replaceMergeKeysInXml(orig, dict));
-          }
-          const blob = await zip.generateAsync({
-            type: 'blob',
-            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          });
-          triggerBlobDownload(blob, uploadedDocxTemplateName.replace(/\.docx$/i, '') + '_入力済.docx');
-          showNotice('テンプレートに流し込んだWordファイルを出力しました。');
-          return;
-        }
-
-        const TOTAL_W = 10800;
-        const h = appState.header;
-        const hdrTable = `<w:tbl><w:tblPr><w:tblW w:w="${TOTAL_W}" w:type="dxa"/>${xmlTableBorders()}</w:tblPr>` +
-          `<w:tr>${xmlCell('防火対象物 名称', 2000, { size: 14, bold: true })}${xmlCell(h.facilityName, 3400, { size: 15, align: 'left' })}${xmlCell('防火管理者', 1600, { size: 14, bold: true })}${xmlCell(h.manager, 3800, { size: 15, align: 'left' })}</w:tr>` +
-          `<w:tr>${xmlCell('所在', 2000, { size: 14, bold: true })}${xmlCell(h.address, 3400, { size: 15, align: 'left' })}${xmlCell('立会者', 1600, { size: 14, bold: true })}${xmlCell(h.witness, 3800, { size: 15, align: 'left' })}</w:tr>` +
-          `<w:tr>${xmlCell('点検種別', 2000, { size: 14, bold: true })}${xmlCell(h.inspectionType, 3400, { size: 15 })}${xmlCell('点検年月日', 1600, { size: 14, bold: true })}${xmlCell(h.inspectionDate, 3800, { size: 15 })}</w:tr>` +
-          `<w:tr>${xmlCell('点検者（資格・氏名）', 2000, { size: 13, bold: true })}${xmlCell([h.licenseNo, h.inspectorName].filter(Boolean).join(' / '), 3400, { size: 15 })}${xmlCell('所属会社・TEL', 1600, { size: 13, bold: true })}${xmlCell([h.companyName, h.companyTel].filter(Boolean).join(' / '), 3800, { size: 14, align: 'left' })}</w:tr>` +
-          `</w:tbl>`;
-
-        const itemHead = `<w:tr>${xmlCell('区分', 900, { size: 14, bold: true })}${xmlCell('点検項目', 2700, { size: 14, bold: true })}${xmlCell('種別・仕様等', 1500, { size: 14, bold: true })}${xmlCell('判定', 800, { size: 14, bold: true })}${xmlCell('不良内容', 2450, { size: 14, bold: true })}${xmlCell('措置内容', 2450, { size: 14, bold: true })}</w:tr>`;
-        const itemRows = EXTINGUISHER_ITEMS.map((def, i) => {
-          const r = appState.items[`r_${i}`] || {};
-          return `<w:tr>${xmlCell(def.cat, 900, { size: 13 })}${xmlCell(r.itemLabel || def.item, 2700, { size: 14, align: 'left' })}${xmlCell(r.spec, 1500, { size: 14 })}${xmlCell(r.judge, 800, { size: 15, bold: true })}${xmlCell(r.defect, 2450, { size: 14, align: 'left' })}${xmlCell(r.action, 2450, { size: 14, align: 'left' })}</w:tr>`;
-        }).join('');
-
-        const bodyTable1 = `<w:tbl><w:tblPr><w:tblW w:w="${TOTAL_W}" w:type="dxa"/>${xmlTableBorders()}</w:tblPr>${itemHead}${itemRows}</w:tbl>`;
-
-        // 2枚目：配置内訳表
-        const brkHead = `<w:tr>${xmlCell('No.', 600, { size: 13, bold: true })}${xmlCell('階', 800, { size: 13, bold: true })}${xmlCell('設置場所', 2100, { size: 13, bold: true })}${xmlCell('消火器具の種別', 2000, { size: 13, bold: true })}${xmlCell('型式・能力', 1500, { size: 13, bold: true })}${xmlCell('製造年', 900, { size: 13, bold: true })}${xmlCell('本数', 700, { size: 13, bold: true })}${xmlCell('判定', 700, { size: 13, bold: true })}${xmlCell('備考', 1500, { size: 13, bold: true })}</w:tr>`;
-        const brkRows = appState.breakdown.map((b, i) =>
-          `<w:tr>${xmlCell(String(i + 1), 600, { size: 13 })}${xmlCell(b.floor, 800, { size: 13 })}${xmlCell(b.location, 2100, { size: 13, align: 'left' })}${xmlCell(b.extType, 2000, { size: 13, align: 'left' })}${xmlCell(b.model, 1500, { size: 13 })}${xmlCell(b.mfgYear, 900, { size: 13 })}${xmlCell(b.qty, 700, { size: 13 })}${xmlCell(b.judge, 700, { size: 13, bold: true })}${xmlCell(b.note, 1500, { size: 13, align: 'left' })}</w:tr>`
-        ).join('');
-        const bodyTable2 = `<w:tbl><w:tblPr><w:tblW w:w="${TOTAL_W}" w:type="dxa"/>${xmlTableBorders()}</w:tblPr>${brkHead}${brkRows}</w:tbl>`;
-
-        const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
-    ${xmlParagraph('別記様式第1　様式1 消火器具点検票', { size: 22, bold: true, align: 'center' })}
-    ${hdrTable}
-    ${xmlParagraph('', { size: 10 })}
-    ${bodyTable1}
-    ${xmlParagraph(`備考：${h.remarks || ''}`, { size: 14, align: 'left' })}
-    <w:p><w:r><w:br w:type="page"/></w:r></w:p>
-    ${xmlParagraph('消火器具 設置内訳・配置明細表', { size: 20, bold: true, align: 'center' })}
-    ${xmlParagraph(`設置総本数：${h.totalCount || '—'}　／　良（○）：${h.passCount || '—'}　／　不良（×）：${h.failCount || '—'}`, { size: 15, align: 'left' })}
-    ${bodyTable2}
-    <w:sectPr>
-      <w:pgSz w:w="11906" w:h="16838"/>
-      <w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="284" w:footer="284" w:gutter="0"/>
-    </w:sectPr>
-  </w:body>
-</w:document>`;
-
-        const zip = new JSZip();
-        zip.file(
-          '[Content_Types].xml',
-          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
-        );
-        zip.file(
-          '_rels/.rels',
-          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`
-        );
-        zip.file('word/document.xml', docXml);
-
-        const blob = await zip.generateAsync({
-          type: 'blob',
-          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        });
-        triggerBlobDownload(blob, '別記様式第1_消火器具点検票.docx');
-        showNotice('消火器具点検票のWordファイル（.docx）を出力しました。');
-      } catch (err) {
-        console.error(err);
-        showNotice(`Word出力エラー: ${err.message || err}`);
-      }
-    }
-
-    function triggerBlobDownload(blob, fileName) {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }
-
     window.addEventListener('resize', updateResponsiveScale);
-    window.addEventListener('DOMContentLoaded', () => {
-      renderAllSheets();
+    window.addEventListener('DOMContentLoaded', async () => {
+      buildSheetsAndTabs();
+      updateVisiblePages();
       setZoomMode(appState.zoomMode || 'fit');
+
+      try {
+        const res = await fetch(DEFAULT_PDF_URL, { cache: 'no-store' });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          await loadPdfFromArrayBuffer(buf, 'fesc_form1_extinguisher.pdf');
+        }
+      } catch (e) {
+        // ローカル環境や未配置時は「公式PDF読込」から選択可能
+      }
     });
   </script>
 </body>
