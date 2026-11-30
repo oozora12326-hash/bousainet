@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <title>別記様式第1 消火器具点検票（公式PDF背景）</title>
+  <title>FESC点検票（消火器具・自動火災報知設備）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
@@ -33,7 +33,7 @@
     }
 
     .top-bar-inner {
-      max-width: 1160px;
+      max-width: 1200px;
       margin: 0 auto;
       padding: 6px 8px;
       display: flex;
@@ -175,7 +175,6 @@
       z-index: 10;
     }
 
-    /* 枠位置調整モード中の枠スタイル */
     body.edit-layout-mode .overlay-input,
     body.edit-layout-mode .overlay-select {
       border: 1.5px dashed #e11d48 !important;
@@ -194,7 +193,7 @@
       right: 10px;
       bottom: 10px;
       z-index: 80;
-      width: 270px;
+      width: 276px;
       background: #111827;
       color: #f9fafb;
       border: 1px solid #4b5563;
@@ -285,7 +284,9 @@
     <div class="top-bar-inner">
       <div class="btn-group">
         <a href="./index.html" class="top-btn amber">← ポータルへ戻る</a>
-        <label class="top-btn indigo" title="FESC公式の消火器具点検票PDFを読み込みます">
+        <button type="button" id="form-ext" class="top-btn active" onclick="switchFormType('extinguisher')">様式1 消火器具</button>
+        <button type="button" id="form-alarm" class="top-btn" onclick="switchFormType('fire_alarm')">様式11 自火報設備</button>
+        <label class="top-btn indigo" title="現在の様式の公式PDFを読み込みます">
           公式PDF読込
           <input type="file" id="pdfFileInput" accept="application/pdf" class="hidden" onchange="handlePdfUpload(event)" />
         </label>
@@ -303,7 +304,7 @@
 
       <div class="btn-group">
         <button type="button" class="top-btn emerald" onclick="saveCurrentPageImage()">PNG画像保存</button>
-        <button type="button" class="top-btn" onclick="clearInputValues()">入力クリア</button>
+        <button type="button" class="top-btn" onclick="clearCurrentFormValues()">入力クリア</button>
         <button type="button" class="top-btn" onclick="exportJsonData()">JSON保存</button>
         <label class="top-btn">
           JSON読込
@@ -325,7 +326,6 @@
     <div id="sheetsWrapper" class="sheets-wrapper"></div>
   </main>
 
-  <!-- 枠位置調整インスペクタ（枠位置調整モード時のみ表示） -->
   <aside id="layoutInspector" class="layout-inspector no-print">
     <div class="flex items-center justify-between border-b border-gray-700 pb-1.5 mb-2">
       <span class="font-bold text-rose-300">枠位置・サイズ調整</span>
@@ -360,7 +360,6 @@
     </div>
   </aside>
 
-  <!-- 基本初期値設定モーダル -->
   <div id="defaultsModal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="defaultsModalTitle">
     <div class="modal-panel">
       <div class="flex items-center justify-between pb-2.5 border-b border-gray-200">
@@ -417,60 +416,130 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'fesc_form1_pdf_overlay_v1';
-    const DEFAULT_PDF_URL = './fesc_form1_extinguisher.pdf';
+    const STORAGE_KEY = 'fesc_multi_pdf_overlay_v2';
     const BASE_W = 794;
     const BASE_H = 1123;
     const JUDGE_OPTIONS = ['', '○', '×', '／', '※'];
+
+    const FORM_CONFIGS = {
+      extinguisher: {
+        id: 'extinguisher',
+        label: '様式1 消火器具点検票',
+        filePrefix: '別記様式第1_消火器具点検票',
+        defaultPdfUrl: './tenkenhyou01.pdf',
+        fallbackPages: 2,
+        fields: buildExtinguisherFields()
+      },
+      fire_alarm: {
+        id: 'fire_alarm',
+        label: '様式11 自動火災報知設備点検票',
+        filePrefix: '別記様式第1_自動火災報知設備点検票',
+        defaultPdfUrl: './tenkenhyou11.pdf',
+        fallbackPages: 3,
+        fields: buildFireAlarmFields()
+      }
+    };
+
+    function buildCommonHeaderFields(pageNum, prefix) {
+      return [
+        { id: `${prefix}_facilityName`, page: pageNum, type: 'text', label: '防火対象物 名称', x: 132, y: 126, w: 265, h: 24, fs: 10.5, key: 'facilityName' },
+        { id: `${prefix}_address`, page: pageNum, type: 'text', label: '防火対象物 所在', x: 132, y: 152, w: 265, h: 24, fs: 10.5, key: 'address' },
+        { id: `${prefix}_manager`, page: pageNum, type: 'text', label: '防火管理者', x: 486, y: 126, w: 250, h: 24, fs: 10.5, key: 'manager' },
+        { id: `${prefix}_witness`, page: pageNum, type: 'text', label: '立会者', x: 486, y: 152, w: 250, h: 24, fs: 10.5, key: 'witness' },
+        { id: `${prefix}_inspectionType`, page: pageNum, type: 'text', label: '点検種別', x: 132, y: 180, w: 265, h: 24, fs: 10.5, align: 'center', key: 'inspectionType' },
+        { id: `${prefix}_inspectionDate`, page: pageNum, type: 'text', label: '点検年月日', x: 486, y: 180, w: 250, h: 24, fs: 10.5, align: 'center', key: 'inspectionDate' },
+        { id: `${prefix}_licenseNo`, page: pageNum, type: 'text', label: '点検者 資格番号', x: 132, y: 208, w: 265, h: 24, fs: 10.5, key: 'licenseNo' },
+        { id: `${prefix}_inspectorName`, page: pageNum, type: 'text', label: '点検者 氏名', x: 132, y: 234, w: 265, h: 24, fs: 10.5, key: 'inspectorName' },
+        { id: `${prefix}_companyName`, page: pageNum, type: 'text', label: '所属会社 社名', x: 515, y: 208, w: 221, h: 24, fs: 10, key: 'companyName' },
+        { id: `${prefix}_companyTel`, page: pageNum, type: 'text', label: '所属会社 TEL', x: 635, y: 234, w: 101, h: 24, fs: 9.5, key: 'companyTel' }
+      ];
+    }
+
+    function buildExtinguisherFields() {
+      const list = [
+        ...buildCommonHeaderFields(1, 'ext'),
+        { id: 'ext_remarks', page: 1, type: 'text', label: '備考・特記事項', x: 60, y: 970, w: 690, h: 65, fs: 10, key: 'remarks' }
+      ];
+      for (let i = 1; i <= 10; i++) {
+        const y = 285 + (i - 1) * 62;
+        list.push(
+          { id: `ext_spec_${i}`, page: 1, type: 'text', label: `行${i} 種別・仕様等`, x: 340, y, w: 110, h: 54, fs: 9.5, align: 'center', key: `spec_${i}` },
+          { id: `ext_judge_${i}`, page: 1, type: 'select', label: `行${i} 判定`, x: 454, y: y + 12, w: 54, h: 26, fs: 10.5, key: `judge_${i}` },
+          { id: `ext_defect_${i}`, page: 1, type: 'text', label: `行${i} 不良内容`, x: 514, y, w: 118, h: 54, fs: 9.5, key: `defect_${i}` },
+          { id: `ext_action_${i}`, page: 1, type: 'text', label: `行${i} 措置内容`, x: 636, y, w: 120, h: 54, fs: 9.5, key: `action_${i}` }
+        );
+      }
+      for (let r = 1; r <= 16; r++) {
+        const y = 140 + (r - 1) * 52;
+        list.push(
+          { id: `ext_p2_floor_${r}`, page: 2, type: 'text', label: `明細${r} 階`, x: 75, y, w: 55, h: 46, fs: 9.5, align: 'center', key: `p2_floor_${r}` },
+          { id: `ext_p2_loc_${r}`, page: 2, type: 'text', label: `明細${r} 設置場所`, x: 134, y, w: 145, h: 46, fs: 9.5, key: `p2_loc_${r}` },
+          { id: `ext_p2_type_${r}`, page: 2, type: 'text', label: `明細${r} 種別`, x: 283, y, w: 135, h: 46, fs: 9.5, key: `p2_type_${r}` },
+          { id: `ext_p2_model_${r}`, page: 2, type: 'text', label: `明細${r} 型式`, x: 422, y, w: 95, h: 46, fs: 9.5, align: 'center', key: `p2_model_${r}` },
+          { id: `ext_p2_year_${r}`, page: 2, type: 'text', label: `明細${r} 製造年`, x: 521, y, w: 68, h: 46, fs: 9.5, align: 'center', key: `p2_year_${r}` },
+          { id: `ext_p2_qty_${r}`, page: 2, type: 'text', label: `明細${r} 本数`, x: 593, y, w: 52, h: 46, fs: 9.5, align: 'center', key: `p2_qty_${r}` },
+          { id: `ext_p2_judge_${r}`, page: 2, type: 'select', label: `明細${r} 判定`, x: 649, y: y + 10, w: 50, h: 26, fs: 10, key: `p2_judge_${r}` },
+          { id: `ext_p2_note_${r}`, page: 2, type: 'text', label: `明細${r} 備考`, x: 703, y, w: 55, h: 46, fs: 9, key: `p2_note_${r}` }
+        );
+      }
+      return list;
+    }
+
+    function buildFireAlarmFields() {
+      const list = [
+        ...buildCommonHeaderFields(1, 'alm'),
+        { id: 'alm_receiver_type', page: 1, type: 'text', label: '受信機 種別・型式', x: 132, y: 285, w: 205, h: 36, fs: 9.5, key: 'receiver_type' },
+        { id: 'alm_receiver_circuits', page: 1, type: 'text', label: '受信機 回線数', x: 342, y: 285, w: 110, h: 36, fs: 9.5, align: 'center', key: 'receiver_circuits' },
+        { id: 'alm_receiver_judge', page: 1, type: 'select', label: '受信機 判定', x: 456, y: 290, w: 54, h: 26, fs: 10.5, key: 'receiver_judge' },
+        { id: 'alm_receiver_defect', page: 1, type: 'text', label: '受信機 不良内容', x: 514, y: 285, w: 118, h: 36, fs: 9.5, key: 'receiver_defect' },
+        { id: 'alm_receiver_action', page: 1, type: 'text', label: '受信機 措置内容', x: 636, y: 285, w: 120, h: 36, fs: 9.5, key: 'receiver_action' },
+        { id: 'alm_remarks', page: 1, type: 'text', label: '備考・特記事項', x: 60, y: 970, w: 690, h: 65, fs: 10, key: 'remarks' }
+      ];
+
+      // 1枚目・2枚目の点検項目行（受信機・感知器・発信機・音響・予備電源等）
+      for (let i = 1; i <= 10; i++) {
+        const y = 326 + (i - 1) * 58;
+        list.push(
+          { id: `alm_p1_spec_${i}`, page: 1, type: 'text', label: `1枚目 行${i} 種別・仕様等`, x: 340, y, w: 110, h: 50, fs: 9.5, align: 'center', key: `p1_spec_${i}` },
+          { id: `alm_p1_judge_${i}`, page: 1, type: 'select', label: `1枚目 行${i} 判定`, x: 454, y: y + 10, w: 54, h: 26, fs: 10.5, key: `p1_judge_${i}` },
+          { id: `alm_p1_defect_${i}`, page: 1, type: 'text', label: `1枚目 行${i} 不良内容`, x: 514, y, w: 118, h: 50, fs: 9.5, key: `p1_defect_${i}` },
+          { id: `alm_p1_action_${i}`, page: 1, type: 'text', label: `1枚目 行${i} 措置内容`, x: 636, y, w: 120, h: 50, fs: 9.5, key: `p1_action_${i}` }
+        );
+      }
+
+      for (let i = 1; i <= 14; i++) {
+        const y = 120 + (i - 1) * 64;
+        list.push(
+          { id: `alm_p2_spec_${i}`, page: 2, type: 'text', label: `2枚目 行${i} 種別・仕様等`, x: 340, y, w: 110, h: 56, fs: 9.5, align: 'center', key: `p2_spec_${i}` },
+          { id: `alm_p2_judge_${i}`, page: 2, type: 'select', label: `2枚目 行${i} 判定`, x: 454, y: y + 14, w: 54, h: 26, fs: 10.5, key: `p2_judge_${i}` },
+          { id: `alm_p2_defect_${i}`, page: 2, type: 'text', label: `2枚目 行${i} 不良内容`, x: 514, y, w: 118, h: 56, fs: 9.5, key: `p2_defect_${i}` },
+          { id: `alm_p2_action_${i}`, page: 2, type: 'text', label: `2枚目 行${i} 措置内容`, x: 636, y, w: 120, h: 56, fs: 9.5, key: `p2_action_${i}` }
+        );
+      }
+
+      // 3枚目：感知器・回線・機器明細行
+      for (let r = 1; r <= 16; r++) {
+        const y = 135 + (r - 1) * 54;
+        list.push(
+          { id: `alm_p3_floor_${r}`, page: 3, type: 'text', label: `明細${r} 階・警戒区域`, x: 75, y, w: 135, h: 46, fs: 9.5, key: `p3_floor_${r}` },
+          { id: `alm_p3_det_${r}`, page: 3, type: 'text', label: `明細${r} 感知器種別`, x: 214, y, w: 150, h: 46, fs: 9.5, key: `p3_det_${r}` },
+          { id: `alm_p3_qty_${r}`, page: 3, type: 'text', label: `明細${r} 個数`, x: 368, y, w: 68, h: 46, fs: 9.5, align: 'center', key: `p3_qty_${r}` },
+          { id: `alm_p3_judge_${r}`, page: 3, type: 'select', label: `明細${r} 判定`, x: 440, y: y + 10, w: 54, h: 26, fs: 10, key: `p3_judge_${r}` },
+          { id: `alm_p3_defect_${r}`, page: 3, type: 'text', label: `明細${r} 不良・備考`, x: 498, y, w: 260, h: 46, fs: 9.5, key: `p3_defect_${r}` }
+        );
+      }
+
+      return list;
+    }
 
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    // 初期枠定義（ページ・種類・初期座標・サイズ・文字サイズ）
-    const DEFAULT_FIELDS = [
-      // 1枚目：基本情報・点検結果・備考
-      { id: 'p1_facilityName', page: 1, type: 'text', label: '防火対象物 名称', x: 132, y: 126, w: 265, h: 24, fs: 10.5, key: 'facilityName' },
-      { id: 'p1_address', page: 1, type: 'text', label: '防火対象物 所在', x: 132, y: 152, w: 265, h: 24, fs: 10.5, key: 'address' },
-      { id: 'p1_manager', page: 1, type: 'text', label: '防火管理者', x: 486, y: 126, w: 250, h: 24, fs: 10.5, key: 'manager' },
-      { id: 'p1_witness', page: 1, type: 'text', label: '立会者', x: 486, y: 152, w: 250, h: 24, fs: 10.5, key: 'witness' },
-      { id: 'p1_inspectionType', page: 1, type: 'text', label: '点検種別', x: 132, y: 180, w: 265, h: 24, fs: 10.5, align: 'center', key: 'inspectionType' },
-      { id: 'p1_inspectionDate', page: 1, type: 'text', label: '点検年月日', x: 486, y: 180, w: 250, h: 24, fs: 10.5, align: 'center', key: 'inspectionDate' },
-      { id: 'p1_licenseNo', page: 1, type: 'text', label: '点検者 資格番号', x: 132, y: 208, w: 265, h: 24, fs: 10.5, key: 'licenseNo' },
-      { id: 'p1_inspectorName', page: 1, type: 'text', label: '点検者 氏名', x: 132, y: 234, w: 265, h: 24, fs: 10.5, key: 'inspectorName' },
-      { id: 'p1_companyName', page: 1, type: 'text', label: '所属会社 社名', x: 515, y: 208, w: 221, h: 24, fs: 10, key: 'companyName' },
-      { id: 'p1_companyTel', page: 1, type: 'text', label: '所属会社 TEL', x: 635, y: 234, w: 101, h: 24, fs: 9.5, key: 'companyTel' },
-      { id: 'p1_remarks', page: 1, type: 'text', label: '備考・特記事項', x: 60, y: 970, w: 690, h: 65, fs: 10, key: 'remarks' }
-    ];
-
-    // 点検結果行（1〜12行目）と2枚目明細行を追加生成
-    for (let i = 1; i <= 12; i++) {
-      const y = 285 + (i - 1) * 54;
-      DEFAULT_FIELDS.push(
-        { id: `p1_spec_${i}`, page: 1, type: 'text', label: `行${i} 種別・仕様等`, x: 340, y, w: 110, h: 48, fs: 9.5, align: 'center', key: `spec_${i}` },
-        { id: `p1_judge_${i}`, page: 1, type: 'select', label: `行${i} 判定`, x: 454, y: y + 10, w: 54, h: 26, fs: 10.5, key: `judge_${i}` },
-        { id: `p1_defect_${i}`, page: 1, type: 'text', label: `行${i} 不良内容`, x: 514, y, w: 118, h: 48, fs: 9.5, key: `defect_${i}` },
-        { id: `p1_action_${i}`, page: 1, type: 'text', label: `行${i} 措置内容`, x: 636, y, w: 120, h: 48, fs: 9.5, key: `action_${i}` }
-      );
-    }
-
-    for (let r = 1; r <= 16; r++) {
-      const y = 140 + (r - 1) * 52;
-      DEFAULT_FIELDS.push(
-        { id: `p2_floor_${r}`, page: 2, type: 'text', label: `明細${r} 階`, x: 75, y, w: 55, h: 46, fs: 9.5, align: 'center', key: `p2_floor_${r}` },
-        { id: `p2_loc_${r}`, page: 2, type: 'text', label: `明細${r} 設置場所`, x: 134, y, w: 145, h: 46, fs: 9.5, key: `p2_loc_${r}` },
-        { id: `p2_type_${r}`, page: 2, type: 'text', label: `明細${r} 種別`, x: 283, y, w: 135, h: 46, fs: 9.5, key: `p2_type_${r}` },
-        { id: `p2_model_${r}`, page: 2, type: 'text', label: `明細${r} 型式`, x: 422, y, w: 95, h: 46, fs: 9.5, align: 'center', key: `p2_model_${r}` },
-        { id: `p2_year_${r}`, page: 2, type: 'text', label: `明細${r} 製造年`, x: 521, y, w: 68, h: 46, fs: 9.5, align: 'center', key: `p2_year_${r}` },
-        { id: `p2_qty_${r}`, page: 2, type: 'text', label: `明細${r} 本数`, x: 593, y, w: 52, h: 46, fs: 9.5, align: 'center', key: `p2_qty_${r}` },
-        { id: `p2_judge_${r}`, page: 2, type: 'select', label: `明細${r} 判定`, x: 649, y: y + 10, w: 50, h: 26, fs: 10, key: `p2_judge_${r}` },
-        { id: `p2_note_${r}`, page: 2, type: 'text', label: `明細${r} 備考`, x: 703, y, w: 55, h: 46, fs: 9, key: `p2_note_${r}` }
-      );
-    }
-
     function createInitialState() {
       return {
+        activeForm: 'extinguisher',
         activePage: 1,
         viewAll: false,
         zoomMode: 'fit',
@@ -486,14 +555,19 @@
           companyName: '',
           companyTel: ''
         },
-        values: {},
-        customRects: {}
+        forms: {
+          extinguisher: { values: {}, customRects: {} },
+          fire_alarm: { values: {}, customRects: {} }
+        }
       };
     }
 
     let appState = loadState();
-    let pdfDoc = null;
-    let totalPdfPages = 2;
+    const pdfDocsByForm = { extinguisher: null, fire_alarm: null };
+    const pageCountsByForm = {
+      extinguisher: FORM_CONFIGS.extinguisher.fallbackPages,
+      fire_alarm: FORM_CONFIGS.fire_alarm.fallbackPages
+    };
     let isLayoutEditMode = false;
     let selectedFieldId = null;
     let dragInfo = null;
@@ -507,9 +581,18 @@
         return {
           ...base,
           ...parsed,
+          activeForm: FORM_CONFIGS[parsed.activeForm] ? parsed.activeForm : 'extinguisher',
           defaults: { ...base.defaults, ...(parsed.defaults || {}) },
-          values: { ...(parsed.values || {}) },
-          customRects: { ...(parsed.customRects || {}) }
+          forms: {
+            extinguisher: {
+              values: { ...(parsed.forms?.extinguisher?.values || {}) },
+              customRects: { ...(parsed.forms?.extinguisher?.customRects || {}) }
+            },
+            fire_alarm: {
+              values: { ...(parsed.forms?.fire_alarm?.values || {}) },
+              customRects: { ...(parsed.forms?.fire_alarm?.customRects || {}) }
+            }
+          }
         };
       } catch (e) {
         console.error(e);
@@ -525,6 +608,14 @@
       } catch (e) {
         console.error(e);
       }
+    }
+
+    function getCurrentFormConfig() {
+      return FORM_CONFIGS[appState.activeForm] || FORM_CONFIGS.extinguisher;
+    }
+
+    function getCurrentFormData() {
+      return appState.forms[appState.activeForm];
     }
 
     let noticeTimer = null;
@@ -544,7 +635,7 @@
     }
 
     function getFieldRect(field) {
-      const custom = appState.customRects[field.id];
+      const custom = getCurrentFormData().customRects[field.id];
       return {
         x: custom?.x ?? field.x,
         y: custom?.y ?? field.y,
@@ -554,29 +645,73 @@
       };
     }
 
-    /* =========================================================================
-       公式PDFの読み込みとCanvas描画
-       ========================================================================= */
-    async function loadPdfFromArrayBuffer(arrayBuffer, sourceLabel) {
+    async function switchFormType(formKey) {
+      if (!FORM_CONFIGS[formKey]) return;
+      appState.activeForm = formKey;
+      appState.activePage = 1;
+      appState.viewAll = false;
+      selectedFieldId = null;
+      saveState();
+      updateFormButtons();
+      buildSheetsAndTabs();
+      await ensurePdfLoaded(formKey, true);
+      updateVisiblePages();
+    }
+
+    function updateFormButtons() {
+      document.getElementById('form-ext')?.classList.toggle('active', appState.activeForm === 'extinguisher');
+      document.getElementById('form-alarm')?.classList.toggle('active', appState.activeForm === 'fire_alarm');
+    }
+
+    async function ensurePdfLoaded(formKey, silentWhenMissing = false) {
+      const cfg = FORM_CONFIGS[formKey];
+      if (pdfDocsByForm[formKey]) {
+        pageCountsByForm[formKey] = pdfDocsByForm[formKey].numPages;
+        buildSheetsAndTabs();
+        for (let p = 1; p <= pageCountsByForm[formKey]; p++) {
+          await renderPdfPageToCanvas(formKey, p);
+        }
+        return;
+      }
+      try {
+        const res = await fetch(cfg.defaultPdfUrl, { cache: 'no-store' });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          await loadPdfFromArrayBuffer(formKey, buf, cfg.defaultPdfUrl);
+        } else if (!silentWhenMissing) {
+          showNotice(`${cfg.label}の公式PDFが見つかりません。「公式PDF読込」から選択してください。`);
+        }
+      } catch (e) {
+        if (!silentWhenMissing) {
+          showNotice(`${cfg.label}の公式PDFを読み込めませんでした。「公式PDF読込」から選択してください。`);
+        }
+      }
+    }
+
+    async function loadPdfFromArrayBuffer(formKey, arrayBuffer, sourceLabel) {
       if (!window.pdfjsLib) {
         showNotice('PDF.jsの読み込みに失敗しました。');
         return;
       }
       const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
-      pdfDoc = await loadingTask.promise;
-      totalPdfPages = pdfDoc.numPages;
-      buildSheetsAndTabs();
-      for (let p = 1; p <= totalPdfPages; p++) {
-        await renderPdfPageToCanvas(p);
+      const doc = await loadingTask.promise;
+      pdfDocsByForm[formKey] = doc;
+      pageCountsByForm[formKey] = doc.numPages;
+      if (appState.activeForm === formKey) {
+        buildSheetsAndTabs();
+        for (let p = 1; p <= doc.numPages; p++) {
+          await renderPdfPageToCanvas(formKey, p);
+        }
+        updateVisiblePages();
+        showNotice(`${FORM_CONFIGS[formKey].label}（${sourceLabel} / 全${doc.numPages}頁）を表示しました。`);
       }
-      updateVisiblePages();
-      showNotice(`公式PDF（${sourceLabel} / 全${totalPdfPages}ページ）を表示しました。`);
     }
 
-    async function renderPdfPageToCanvas(pageNum) {
+    async function renderPdfPageToCanvas(formKey, pageNum) {
+      const doc = pdfDocsByForm[formKey];
       const canvas = document.getElementById(`pdf-canvas-${pageNum}`);
-      if (!canvas || !pdfDoc) return;
-      const page = await pdfDoc.getPage(pageNum);
+      if (!doc || !canvas) return;
+      const page = await doc.getPage(pageNum);
       const viewport = page.getViewport({ scale: 1 });
       const scale = Math.min(BASE_W / viewport.width, BASE_H / viewport.height);
       const scaledViewport = page.getViewport({ scale });
@@ -597,7 +732,7 @@
       ctx.restore();
     }
 
-    function drawFallbackPlaceholderCanvas(pageNum) {
+    function drawFallbackPlaceholderCanvas(cfg, pageNum) {
       const canvas = document.getElementById(`pdf-canvas-${pageNum}`);
       if (!canvas) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -616,12 +751,12 @@
       ctx.fillStyle = '#374151';
       ctx.font = 'bold 15px "Yu Gothic", "Meiryo", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`別記様式第1 消火器具点検票（${pageNum}ページ目）`, BASE_W / 2, 120);
+      ctx.fillText(`${cfg.label}（${pageNum}枚目）`, BASE_W / 2, 120);
 
       ctx.font = '12.5px "Yu Gothic", "Meiryo", sans-serif';
       ctx.fillStyle = '#4b5563';
-      ctx.fillText('FESC公式PDF（fesc_form1_extinguisher.pdf）を同じフォルダに置くか、', BASE_W / 2, 160);
-      ctx.fillText('上部の「公式PDF読込」ボタンから公式PDFを選択すると、その様式を背景に表示できます。', BASE_W / 2, 184);
+      ctx.fillText(`公式PDF（${cfg.defaultPdfUrl}）を配置するか、`, BASE_W / 2, 160);
+      ctx.fillText('上部の「公式PDF読込」からFESC公式PDFを選択してください。', BASE_W / 2, 184);
     }
 
     async function handlePdfUpload(event) {
@@ -629,7 +764,7 @@
       if (!file) return;
       try {
         const buf = await file.arrayBuffer();
-        await loadPdfFromArrayBuffer(buf, file.name);
+        await loadPdfFromArrayBuffer(appState.activeForm, buf, file.name);
       } catch (e) {
         console.error(e);
         showNotice('PDFファイルの読み込みに失敗しました。');
@@ -638,16 +773,15 @@
       }
     }
 
-    /* =========================================================================
-       ページシート・オーバーレイ入力欄の生成
-       ========================================================================= */
     function buildSheetsAndTabs() {
+      const cfg = getCurrentFormConfig();
+      const totalPages = pageCountsByForm[cfg.id] || cfg.fallbackPages;
       const tabsGroup = document.getElementById('pageTabsGroup');
       const wrapper = document.getElementById('sheetsWrapper');
       tabsGroup.innerHTML = '';
       wrapper.innerHTML = '';
 
-      for (let p = 1; p <= totalPdfPages; p++) {
+      for (let p = 1; p <= totalPages; p++) {
         const tabBtn = document.createElement('button');
         tabBtn.type = 'button';
         tabBtn.id = `tab-p${p}`;
@@ -682,10 +816,12 @@
         box.appendChild(sheet);
         wrapper.appendChild(box);
 
-        if (!pdfDoc) {
-          drawFallbackPlaceholderCanvas(p);
+        if (pdfDocsByForm[cfg.id]) {
+          renderPdfPageToCanvas(cfg.id, p);
+        } else {
+          drawFallbackPlaceholderCanvas(cfg, p);
         }
-        renderPageOverlayFields(p, overlay);
+        renderPageOverlayFields(cfg, p, overlay);
       }
 
       const allBtn = document.createElement('button');
@@ -701,9 +837,10 @@
       tabsGroup.appendChild(allBtn);
     }
 
-    function renderPageOverlayFields(pageNum, overlayEl) {
+    function renderPageOverlayFields(cfg, pageNum, overlayEl) {
       overlayEl.innerHTML = '';
-      const pageFields = DEFAULT_FIELDS.filter((f) => f.page === pageNum);
+      const fData = getCurrentFormData();
+      const pageFields = cfg.fields.filter((f) => f.page === pageNum);
 
       pageFields.forEach((field) => {
         const rect = getFieldRect(field);
@@ -718,18 +855,18 @@
             opt.textContent = optVal === '' ? '—' : optVal;
             el.appendChild(opt);
           });
-          el.value = appState.values[field.key] ?? '';
+          el.value = fData.values[field.key] ?? '';
           el.addEventListener('change', () => {
-            appState.values[field.key] = el.value;
+            fData.values[field.key] = el.value;
             saveState();
           });
         } else {
           el = document.createElement('input');
           el.type = 'text';
           el.className = `overlay-input ${field.align || ''}`.trim();
-          el.value = appState.values[field.key] ?? '';
+          el.value = fData.values[field.key] ?? '';
           el.addEventListener('input', () => {
-            appState.values[field.key] = el.value;
+            fData.values[field.key] = el.value;
             saveState();
           });
         }
@@ -738,7 +875,6 @@
         el.title = field.label;
         applyRectStyle(el, rect);
 
-        // 枠位置調整モードでのドラッグ移動・選択
         el.addEventListener('pointerdown', (ev) => {
           if (!isLayoutEditMode) return;
           ev.preventDefault();
@@ -766,7 +902,7 @@
             x: Math.max(0, Math.min(BASE_W - 20, dragInfo.origX + dx)),
             y: Math.max(0, Math.min(BASE_H - 16, dragInfo.origY + dy))
           };
-          appState.customRects[field.id] = nextRect;
+          fData.customRects[field.id] = nextRect;
           applyRectStyle(el, nextRect);
           if (selectedFieldId === field.id) {
             syncInspectorInputs(nextRect);
@@ -792,15 +928,12 @@
       el.style.fontSize = `${rect.fs}px`;
     }
 
-    /* =========================================================================
-       枠位置調整モード操作
-       ========================================================================= */
     function toggleLayoutEditMode() {
       isLayoutEditMode = !isLayoutEditMode;
       document.body.classList.toggle('edit-layout-mode', isLayoutEditMode);
       document.getElementById('toggleLayoutBtn')?.classList.toggle('rose', isLayoutEditMode);
       if (isLayoutEditMode) {
-        showNotice('枠位置調整モード：枠をドラッグして移動し、右下のパネルで幅・高さ・文字サイズを微調整できます。');
+        showNotice('枠位置調整モード：枠をドラッグして移動し、右下の数値で微調整できます。');
       } else {
         dragInfo = null;
         saveState();
@@ -813,7 +946,7 @@
       document.querySelectorAll('.field-selected').forEach((n) => n.classList.remove('field-selected'));
       const el = document.getElementById(`el-${fieldId}`);
       if (el) el.classList.add('field-selected');
-      const field = DEFAULT_FIELDS.find((f) => f.id === fieldId);
+      const field = getCurrentFormConfig().fields.find((f) => f.id === fieldId);
       const labelEl = document.getElementById('selectedFieldLabel');
       if (labelEl) labelEl.textContent = field ? `選択中：${field.label}` : fieldId;
       if (field) syncInspectorInputs(getFieldRect(field));
@@ -829,7 +962,7 @@
 
     function updateFieldFromInspector() {
       if (!selectedFieldId) return;
-      const field = DEFAULT_FIELDS.find((f) => f.id === selectedFieldId);
+      const field = getCurrentFormConfig().fields.find((f) => f.id === selectedFieldId);
       if (!field) return;
       const nextRect = {
         x: Number(document.getElementById('insp_x').value) || 0,
@@ -838,7 +971,7 @@
         h: Math.max(14, Number(document.getElementById('insp_h').value) || 20),
         fs: Math.max(7, Number(document.getElementById('insp_fs').value) || 10)
       };
-      appState.customRects[field.id] = nextRect;
+      getCurrentFormData().customRects[field.id] = nextRect;
       const el = document.getElementById(`el-${field.id}`);
       if (el) applyRectStyle(el, nextRect);
       saveState();
@@ -846,9 +979,9 @@
 
     function resetSelectedFieldRect() {
       if (!selectedFieldId) return;
-      delete appState.customRects[selectedFieldId];
+      delete getCurrentFormData().customRects[selectedFieldId];
       saveState();
-      const field = DEFAULT_FIELDS.find((f) => f.id === selectedFieldId);
+      const field = getCurrentFormConfig().fields.find((f) => f.id === selectedFieldId);
       if (field) {
         const rect = getFieldRect(field);
         const el = document.getElementById(`el-${field.id}`);
@@ -858,19 +991,13 @@
     }
 
     function resetAllFieldRects() {
-      appState.customRects = {};
+      getCurrentFormData().customRects = {};
       saveState();
       buildSheetsAndTabs();
-      if (pdfDoc) {
-        for (let p = 1; p <= totalPdfPages; p++) renderPdfPageToCanvas(p);
-      }
       updateVisiblePages();
-      showNotice('すべての枠位置を初期状態に戻しました。');
+      showNotice('現在の様式の枠位置を初期状態に戻しました。');
     }
 
-    /* =========================================================================
-       基本初期値・表示倍率・PNG・JSON
-       ========================================================================= */
     function openDefaultsModal() {
       const d = appState.defaults;
       document.getElementById('def_facilityName').value = d.facilityName || '';
@@ -909,21 +1036,20 @@
     }
 
     function applyBasicDefaults() {
-      const d = appState.defaults;
-      Object.entries(d).forEach(([k, v]) => {
-        if (v) appState.values[k] = v;
+      const fData = getCurrentFormData();
+      Object.entries(appState.defaults).forEach(([k, v]) => {
+        if (v) fData.values[k] = v;
       });
       saveState();
       buildSheetsAndTabs();
-      if (pdfDoc) {
-        for (let p = 1; p <= totalPdfPages; p++) renderPdfPageToCanvas(p);
-      }
       updateVisiblePages();
-      showNotice('基本初期値を反映しました。');
+      showNotice(`${getCurrentFormConfig().label}に基本初期値を反映しました。`);
     }
 
     function updateVisiblePages() {
-      for (let p = 1; p <= totalPdfPages; p++) {
+      const cfg = getCurrentFormConfig();
+      const totalPages = pageCountsByForm[cfg.id] || cfg.fallbackPages;
+      for (let p = 1; p <= totalPages; p++) {
         const box = document.getElementById(`box-p${p}`);
         const tab = document.getElementById(`tab-p${p}`);
         const visible = appState.viewAll || appState.activePage === p;
@@ -949,10 +1075,12 @@
     }
 
     function updateResponsiveScale() {
+      const cfg = getCurrentFormConfig();
+      const totalPages = pageCountsByForm[cfg.id] || cfg.fallbackPages;
       const scale = getCurrentScale();
       const scaledW = Math.round(BASE_W * scale);
       const scaledH = Math.round(BASE_H * scale);
-      for (let p = 1; p <= totalPdfPages; p++) {
+      for (let p = 1; p <= totalPages; p++) {
         const box = document.getElementById(`box-p${p}`);
         const sheet = document.getElementById(`sheet-p${p}`);
         if (!box || !sheet) return;
@@ -962,18 +1090,16 @@
       }
     }
 
-    function clearInputValues() {
-      appState.values = {};
+    function clearCurrentFormValues() {
+      getCurrentFormData().values = {};
       saveState();
       buildSheetsAndTabs();
-      if (pdfDoc) {
-        for (let p = 1; p <= totalPdfPages; p++) renderPdfPageToCanvas(p);
-      }
       updateVisiblePages();
-      showNotice('入力内容をクリアしました。');
+      showNotice(`${getCurrentFormConfig().label}の入力内容をクリアしました。`);
     }
 
     function saveCurrentPageImage() {
+      const cfg = getCurrentFormConfig();
       const p = appState.activePage || 1;
       const bgCanvas = document.getElementById(`pdf-canvas-${p}`);
       if (!bgCanvas) return;
@@ -985,8 +1111,9 @@
       ctx.scale(2, 2);
       ctx.drawImage(bgCanvas, 0, 0, BASE_W, BASE_H);
 
-      DEFAULT_FIELDS.filter((f) => f.page === p).forEach((field) => {
-        const val = appState.values[field.key];
+      const fData = getCurrentFormData();
+      cfg.fields.filter((f) => f.page === p).forEach((field) => {
+        const val = fData.values[field.key];
         if (!val) return;
         const rect = getFieldRect(field);
         ctx.save();
@@ -1004,10 +1131,10 @@
       });
 
       const a = document.createElement('a');
-      a.download = `別記様式第1_消火器具点検票_${p}枚目.png`;
+      a.download = `${cfg.filePrefix}_${p}枚目.png`;
       a.href = out.toDataURL('image/png');
       a.click();
-      showNotice(`${p}枚目のPNG画像を保存しました。`);
+      showNotice(`${cfg.label}（${p}枚目）のPNG画像を保存しました。`);
     }
 
     function exportJsonData() {
@@ -1015,7 +1142,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'extinguisher_pdf_overlay.json';
+      a.download = 'fesc_forms_overlay_data.json';
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -1029,10 +1156,9 @@
           const parsed = JSON.parse(String(reader.result));
           localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
           appState = loadState();
+          updateFormButtons();
           buildSheetsAndTabs();
-          if (pdfDoc) {
-            for (let p = 1; p <= totalPdfPages; p++) await renderPdfPageToCanvas(p);
-          }
+          await ensurePdfLoaded(appState.activeForm, true);
           updateVisiblePages();
           showNotice('JSONデータを読み込みました。');
         } catch (e) {
@@ -1046,19 +1172,11 @@
 
     window.addEventListener('resize', updateResponsiveScale);
     window.addEventListener('DOMContentLoaded', async () => {
+      updateFormButtons();
       buildSheetsAndTabs();
       updateVisiblePages();
       setZoomMode(appState.zoomMode || 'fit');
-
-      try {
-        const res = await fetch(DEFAULT_PDF_URL, { cache: 'no-store' });
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          await loadPdfFromArrayBuffer(buf, 'fesc_form1_extinguisher.pdf');
-        }
-      } catch (e) {
-        // ローカル環境や未配置時は「公式PDF読込」から選択可能
-      }
+      await ensurePdfLoaded(appState.activeForm, true);
     });
   </script>
 </body>
