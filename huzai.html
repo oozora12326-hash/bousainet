@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>点検・予定管理アプリ</title>
+    <!-- FirebaseのCDN（ライブラリ）読み込み -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --accent-color: #3498db;
+            --bg-color: #f8f9fa;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 16px;
+            color: #333;
+        }
+        .container {
+            max-width: 980px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        h2 { border-bottom: 2px solid #eee; padding-bottom: 8px; margin-top: 0; }
+        .hidden { display: none !important; }
+
+        input, select, textarea, button {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0 16px 0;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        button {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { background-color: #2980b9; }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .top-bar h2 {
+            border-bottom: none;
+            padding-bottom: 0;
+            margin: 0;
+        }
+
+        .property-folder {
+            background: #f1f5f8;
+            border-left: 5px solid var(--accent-color);
+            padding: 16px;
+            margin-bottom: 16px;
+            border-radius: 6px;
+        }
+        .folder-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .folder-title-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .folder-title-btn {
+            background: transparent;
+            color: var(--primary-color);
+            width: auto;
+            padding: 4px 8px;
+            margin: 0;
+            font-size: 18px;
+            text-align: left;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .folder-title-btn:hover {
+            background: #e2e8f0;
+            color: #1d4ed8;
+        }
+        .icon-edit-btn {
+            background: transparent;
+            color: #475569;
+            width: auto;
+            padding: 4px 6px;
+            margin: 0;
+            font-size: 16px;
+            line-height: 1;
+        }
+        .icon-edit-btn:hover {
+            background: #e2e8f0;
+            color: #0f172a;
+        }
+        .folder-meta {
+            font-size: 13px;
+            color: #475569;
+            margin-top: 4px;
+        }
+        .folder-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .staff-badge {
+            font-size: 13px;
+            font-weight: bold;
+            color: #334155;
+            background: #e2e8f0;
+            padding: 5px 10px;
+            border-radius: 6px;
+        }
+        .rename-area {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            width: 100%;
+        }
+        .rename-area input {
+            margin: 0;
+            padding: 6px 10px;
+            font-size: 14px;
+        }
+
+        .schedule-item {
+            background: #fff;
+            padding: 14px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+        .schedule-main {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .time-highlight {
+            background: #dbeafe;
+            color: #1e3a8a;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+        }
+        .room-highlight {
+            font-size: 17px;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+        .sub-info {
+            font-size: 13px;
+            color: #475569;
+            margin-top: 4px;
+        }
+        .memo-section {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px dashed #e2e8f0;
+            font-size: 14px;
+            color: #555;
+        }
+        .memo-input-area {
+            display: flex;
+            gap: 8px;
+            margin-top: 6px;
+        }
+        .memo-input-area input {
+            margin: 0;
+            padding: 6px;
+            font-size: 14px;
+        }
+
+        .btn-danger {
+            background-color: #e74c3c;
+            width: auto;
+            padding: 6px 12px;
+            margin: 0;
+            font-size: 13px;
+        }
+        .btn-danger:hover { background-color: #c0392b; }
+
+        .btn-small {
+            width: auto;
+            padding: 5px 10px;
+            margin: 0;
+            font-size: 13px;
+        }
+        .btn-secondary {
+            background-color: #7f8c8d;
+            width: auto;
+            padding: 7px 12px;
+            margin: 0;
+            font-size: 13px;
+        }
+        .btn-secondary:hover { background-color: #636e72; }
+        .btn-success {
+            background-color: #27ae60;
+            width: auto;
+            padding: 8px 14px;
+            margin: 0;
+            font-size: 14px;
+        }
+        .btn-success:hover { background-color: #219150; }
+
+        .nav-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .nav-tabs button {
+            background: #e2e8f0;
+            color: #333;
+            margin: 0;
+            flex: 1;
+            min-width: 140px;
+            font-size: 14px;
+            padding: 10px 8px;
+        }
+        .nav-tabs button.active {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .qr-box {
+            text-align: center;
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            margin-top: 15px;
+        }
+        .qr-box img {
+            max-width: 180px;
+            height: auto;
+        }
+        .note-text {
+            font-size: 13px;
+            color: #e67e22;
+            margin-top: -10px;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+
+        .form-card {
+            background: #f8fafc;
+            padding: 18px;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            margin-bottom: 16px;
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+        }
+        .grid-2 label {
+            display: block;
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+        .grid-2 input {
+            margin: 0;
+        }
+        .exclude-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin: 14px 0;
+        }
+        .exclude-options label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            width: auto;
+            margin: 0;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        .exclude-options input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            margin: 0;
+        }
+
+        .stamp-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+            align-items: center;
+        }
+        .stamp-date-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #f1f5f9;
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: 1px solid #cbd5e1;
+        }
+        .stamp-date-group label {
+            font-size: 13px;
+            font-weight: bold;
+            color: #334155;
+            white-space: nowrap;
+        }
+        .stamp-date-group input[type="date"] {
+            width: auto;
+            margin: 0;
+            padding: 4px 8px;
+            font-size: 13px;
+        }
+        .pdf-header-box {
+            margin-bottom: 12px;
+            padding: 10px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #f8fafc;
+        }
+        .pdf-header-title {
+            margin: 0;
+            font-size: 18px;
+            color: var(--primary-color);
+        }
+        .pdf-header-meta {
+            margin-top: 4px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #334155;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #fff;
+        }
+        table.stamp-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 620px;
+        }
+        table.stamp-table th, table.stamp-table td {
+            border: 1px solid #cbd5e1;
+            padding: 8px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        table.stamp-table th {
+            background: var(--primary-color);
+            color: #fff;
+            font-size: 14px;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+        table.stamp-table td.room-col {
+            font-weight: bold;
+            background: #f8fafc;
+            width: 100px;
+            white-space: nowrap;
+        }
+        .sign-cell-box {
+            min-width: 130px;
+        }
+        .sign-thumb {
+            max-height: 44px;
+            max-width: 110px;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto 4px auto;
+        }
+        .time-cell-box {
+            min-height: 44px;
+            min-width: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 4px;
+        }
+        .time-cell-box:hover {
+            background: #eef6ff;
+        }
+        .time-badge-pill {
+            background: #dbeafe;
+            color: #1e3a8a;
+            font-weight: bold;
+            font-size: 13px;
+            padding: 2px 8px;
+            border-radius: 6px;
+        }
+        .memo-cell {
+            text-align: left !important;
+            min-width: 180px;
+        }
+        .memo-text {
+            font-size: 13px;
+            color: #334155;
+            word-break: break-word;
+            margin-bottom: 4px;
+        }
+        .sign-status-done {
+            color: #15803d;
+            background: #dcfce7;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: bold;
+            display: inline-block;
+            margin-bottom: 4px;
+        }
+        .sign-status-empty {
+            color: #64748b;
+            font-size: 12px;
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        #sign-canvas {
+            width: 100%;
+            height: 280px;
+            border: 2px solid var(--accent-color);
+            border-radius: 8px;
+            background: #fff;
+            touch-action: none;
+            display: block;
+        }
+        .sign-preview-box {
+            margin-top: 12px;
+            padding: 10px;
+            border: 1px dashed #cbd5e1;
+            border-radius: 8px;
+            background: #f8fafc;
+            text-align: center;
+        }
+        .sign-preview-large {
+            max-height: 110px;
+            max-width: 100%;
+            object-fit: contain;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 16px;
+        }
+        .modal-content {
+            background: #fff;
+            width: 100%;
+            max-width: 460px;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+        }
+        .modal-header h3 {
+            margin: 0;
+            font-size: 17px;
+            color: var(--primary-color);
+        }
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        .modal-actions button {
+            margin: 0;
+            flex: 1;
+        }
+
+        @media print {
+            body { background: #fff; padding: 0; }
+            .container { box-shadow: none; max-width: 100%; padding: 8px; }
+            .nav-tabs, .stamp-toolbar, .btn-small, .btn-secondary, #stamp-back-detail-btn, #stamp-share-status, #section-stamp > p, #login-screen, #section-dashboard, #section-property-add, #section-property-detail, #section-sign-page, #section-qr, .modal-backdrop {
+                display: none !important;
+            }
+            #main-screen, #section-stamp {
+                display: block !important;
+            }
+            .pdf-header-box {
+                border: 1px solid #000;
+                background: #fff;
+            }
+            table.stamp-table {
+                min-width: 100%;
+            }
+            table.stamp-table th {
+                position: static;
+                background: #333 !important;
+                color: #fff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .table-wrap {
+                overflow: visible;
+                border: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 管理者ログイン画面 -->
+    <div id="login-screen">
+        <h2>🔒 管理者ログイン</h2>
+        <p>メイン画面を表示するにはパスワードを入力してください。（初期パスワード: <code>1234</code>）</p>
+        <input type="password" id="password-input" placeholder="パスワードを入力">
+        <button onclick="checkPassword()">ログイン</button>
+        <p id="login-error" style="color: red; font-size: 14px;"></p>
+    </div>
+
+    <!-- メイン管理画面 ＆ 入力フォーム -->
+    <div id="main-screen" class="hidden">
+        <div class="nav-tabs" id="nav-tabs-container">
+            <button id="tab-dashboard" class="active" onclick="switchTab('dashboard')">1. 予定管理</button>
+            <button id="tab-stamp" onclick="switchTab('stamp')">2. 印取り用紙</button>
+            <button id="tab-qr" onclick="switchTab('qr')">3. QR作成・入力フォーム</button>
+        </div>
+
+        <!-- 1. 物件別・点検スケジュール（フォルダ一覧） -->
+        <div id="section-dashboard">
+            <div class="top-bar">
+                <h2>📁 物件別点検スケジュール</h2>
+                <button type="button" class="btn-success" onclick="openPropertyAddScreen()">＋ 物件追加</button>
+            </div>
+            <p>QRコードを読み取り、送信されたデータが、物件ごと時間順に表示されます。物件名をタッチすると詳細画面が開きます。</p>
+            <div id="property-list-container">
+                <p>データを読み込み中...</p>
+            </div>
+            <button onclick="addSampleData()" style="background-color: #27ae60; margin-top: 20px;">+ テストデータをクラウドに追加</button>
+        </div>
+
+        <!-- 物件追加画面 -->
+        <div id="section-property-add" class="hidden">
+            <div class="top-bar">
+                <h2>➕ 物件追加</h2>
+                <button type="button" class="btn-secondary" onclick="switchTab('dashboard')">← 予定管理に戻る</button>
+            </div>
+            <div class="form-card">
+                <label for="new-prop-name">物件名</label>
+                <input type="text" id="new-prop-name" placeholder="例：〇〇ハイツ">
+
+                <label for="new-prop-staff">担当者名</label>
+                <input type="text" id="new-prop-staff" placeholder="例：山田 太郎">
+
+                <div class="grid-2">
+                    <div>
+                        <label for="new-prop-floors">階数</label>
+                        <input type="number" id="new-prop-floors" min="1" max="60" value="3">
+                    </div>
+                    <div>
+                        <label for="new-prop-units">1フロアの戸数</label>
+                        <input type="number" id="new-prop-units" min="1" max="30" value="6">
+                    </div>
+                </div>
+
+                <div class="exclude-options">
+                    <label>
+                        <input type="checkbox" id="new-prop-ex4"> 4号室を除く
+                    </label>
+                    <label>
+                        <input type="checkbox" id="new-prop-ex9"> 9号室を除く
+                    </label>
+                </div>
+
+                <button type="button" class="btn-success" onclick="saveNewProperty()">物件を保存する</button>
+            </div>
+        </div>
+
+        <!-- 物件詳細画面（部屋番号・指定時間メインの時間別表示） -->
+        <div id="section-property-detail" class="hidden">
+            <div class="top-bar">
+                <h2 id="detail-property-title">🏢 物件詳細</h2>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn-success" onclick="openStampForCurrentProperty()">📋 この建物情報に応じた印取り表</button>
+                    <button type="button" class="btn-secondary" onclick="copyCurrentPropertyShareUrl()">🔗 この物件の共有URLをコピー</button>
+                    <button type="button" class="btn-secondary" onclick="switchTab('dashboard')">← 予定管理に戻る</button>
+                </div>
+            </div>
+            <p id="detail-property-meta" style="color: #475569; font-size: 14px;"></p>
+            <p id="detail-share-status" style="margin: 0 0 10px 0; font-size: 13px; color: #27ae60; font-weight: bold;"></p>
+            <div id="detail-schedule-list">
+                <p>データを読み込み中...</p>
+            </div>
+        </div>
+
+        <!-- 2. 印取り用紙画面（部屋番号・サイン・時間指定・メモ） -->
+        <div id="section-stamp" class="hidden">
+            <div class="top-bar">
+                <h2>📝 印取り用紙</h2>
+                <button type="button" class="btn-secondary" id="stamp-back-detail-btn" class="hidden" onclick="backToPropertyDetail()">← 物件詳細に戻る</button>
+            </div>
+            <p>左から「部屋番号・サイン・時間指定・メモ」の順に表示されます。</p>
+
+            <div class="stamp-toolbar">
+                <div class="stamp-date-group">
+                    <label for="stamp-inspection-date">📅 日程</label>
+                    <input type="date" id="stamp-inspection-date" onchange="updateStampInspectionDate(this.value)">
+                </div>
+                <button type="button" class="btn-secondary" onclick="copyStampShareUrl()">🔗 共有用URLをコピー</button>
+                <button type="button" class="btn-success" id="btn-export-pdf" onclick="exportStampPdf()">📄 PDF保存</button>
+            </div>
+            <p id="stamp-share-status" style="margin: 0 0 12px 0; font-size: 13px; color: #27ae60; font-weight: bold;"></p>
+
+            <div id="stamp-sheet-container">
+                <p>印取り表を読み込み中...</p>
+            </div>
+        </div>
+
+        <!-- サイン記入専用ページ（別画面） -->
+        <div id="section-sign-page" class="hidden">
+            <div class="top-bar">
+                <h2 id="sign-page-title">✍️ サイン記入ページ</h2>
+                <button type="button" class="btn-secondary" onclick="backFromSignPage()">← 印取り用紙に戻る</button>
+            </div>
+            <p id="sign-page-subtitle" style="color: #475569; font-size: 14px;"></p>
+
+            <div class="form-card">
+                <canvas id="sign-canvas" width="520" height="280"></canvas>
+                <div class="modal-actions" style="margin-top: 14px;">
+                    <button type="button" class="btn-secondary" onclick="clearSignCanvas()">書き直し（クリア）</button>
+                    <button type="button" class="btn-success" onclick="saveSignaturePage()">サインを保存して戻る</button>
+                </div>
+
+                <div class="sign-preview-box">
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 6px;">現在の登録サイン</div>
+                    <img id="current-saved-sign-preview" class="sign-preview-large hidden" alt="登録済みサイン">
+                    <span id="no-saved-sign-text" style="font-size: 13px; color: #94a3b8;">未登録</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3 & 4. QRコード作成・入力フォーム -->
+        <div id="section-qr" class="hidden">
+            <h2>📱 QRコード作成 ＆ 入力フォーム</h2>
+            <p id="form-description">ここに表示されるQRコードをスマホ等で読み取ると、お客様やスタッフが直接データを入力・送信できます。</p>
+
+            <div id="qr-generator-section" style="background: #eef2f7; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                <h3 style="margin-top: 0; color: var(--primary-color);">🖨️ QRコード発行</h3>
+                <label>QRコードに埋め込むURL（スマホ受信用：自動で ?form=open が付与されます）</label>
+                <input type="text" id="qr-text-input" placeholder="URLを入力">
+                <button onclick="generateQRCode()">QRコードを作成する</button>
+
+                <div id="qr-result-area" class="qr-box hidden">
+                    <p style="margin: 0 0 10px 0; font-size: 14px; color: #666;">このQRコードをスマホで読み取ると、ログインなしで下の入力フォームが開きます</p>
+                    <img id="qr-image" src="" alt="QRコード">
+                </div>
+            </div>
+
+            <div style="background: #fafafa; padding: 15px; border: 1px dashed #ccc; border-radius: 6px;">
+                <h3 style="margin-top: 0; color: var(--primary-color);">✍️ 入力フォーム</h3>
+                <label>建物名</label>
+                <input type="text" id="input-building" placeholder="例：〇〇ハイツ">
+
+                <label>部屋番号</label>
+                <input type="text" id="input-room" placeholder="例：201号室">
+
+                <label>お名前</label>
+                <input type="text" id="input-name" placeholder="例：山田 太郎">
+
+                <label>連絡先</label>
+                <input type="text" id="input-contact" placeholder="例：090-0000-0000">
+
+                <label>希望時間</label>
+                <select id="input-time">
+                    <option value="">時間を選択してください</option>
+                </select>
+                <div class="note-text">※点検日が1日の場合は時間のみご指定ください。</div>
+
+                <label>日付も含めて指定したい場合（任意）</label>
+                <input type="date" id="input-date">
+
+                <label>メモ（自由記入）</label>
+                <input type="text" id="input-memo" placeholder="例：9:00〜10:00、1日不在等。">
+
+                <button onclick="submitForm()">データを送信する</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 時間指定編集モーダル -->
+<div id="time-modal" class="modal-backdrop hidden">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="time-modal-title">時間指定の編集</h3>
+            <button type="button" class="btn-secondary btn-small" onclick="closeTimeModal()">✕ 閉じる</button>
+        </div>
+        <label for="time-modal-input">時間指定</label>
+        <input type="text" id="time-modal-input" placeholder="例：10:00、13:30〜14:00">
+        <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="document.getElementById('time-modal-input').value=''">消去</button>
+            <button type="button" class="btn-success" onclick="saveTimeModal()">保存する</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyCSh_34ovceOntnl60LqBX4n0o1rYFvro",
+        authDomain: "huzairennrakuyou.firebaseapp.com",
+        projectId: "huzairennrakuyou",
+        storageBucket: "huzairennrakuyou.appspot.com",
+        messagingSenderId: "938849808888",
+        appId: "1:938849808888:web:7981425741281a28b6666d",
+        measurementId: "G-ZVXZML2XD1"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let schedules = [];
+    let properties = [];
+    let openRenameBuilding = null;
+    let selectedBuildingName = null;
+    let currentViewName = "dashboard";
+    let currentStampSheetId = "default-sheet";
+
+    function getTodayDateString() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    let stampSheetData = {
+        buildingName: "",
+        inspectionDate: getTodayDateString(),
+        floors: 3,
+        units: 6,
+        exclude4: false,
+        exclude9: false,
+        rows: {}
+    };
+
+    let editingTimeRoom = null;
+    let editingSignRoom = null;
+    let isDrawing = false;
+    let hasDrawnStroke = false;
+    let isAuthenticated = false;
+
+    // 左端右スワイプ用
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isEdgeSwipeCandidate = false;
+
+    window.onload = function() {
+        generateTimeOptions();
+        initCanvasEvents();
+        initEdgeSwipeBack();
+
+        const dateInput = document.getElementById('stamp-inspection-date');
+        if (dateInput && !dateInput.value) {
+            dateInput.value = stampSheetData.inspectionDate;
+        }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const sheetParam = urlParams.get('stampSheet');
+        const propParam = urlParams.get('property');
+
+        if (propParam) {
+            selectedBuildingName = decodeURIComponent(propParam);
+            currentStampSheetId = "prop-" + encodeURIComponent(selectedBuildingName);
+        } else if (sheetParam) {
+            currentStampSheetId = sheetParam;
+        }
+
+        if (urlParams.get('form') === 'open') {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('main-screen').classList.remove('hidden');
+            document.getElementById('nav-tabs-container').classList.add('hidden');
+            document.getElementById('qr-generator-section').classList.add('hidden');
+            document.getElementById('form-description').innerText = "必要事項を入力して送信してください。";
+            hideAllSections();
+            currentViewName = "qr";
+            document.getElementById('section-qr').classList.remove('hidden');
+        } else {
+            if (window.location.protocol.startsWith('http')) {
+                let baseUrl = window.location.href.split('?')[0];
+                if (!baseUrl.endsWith('/')) {
+                    baseUrl += '/';
+                }
+                document.getElementById('qr-text-input').value = baseUrl + "?form=open";
+            }
+            generateQRCode();
+
+            if (sheetParam || propParam) {
+                isAuthenticated = true;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-screen').classList.remove('hidden');
+                startAllListeners();
+                if (selectedBuildingName) {
+                    const propCfg = getPropertyConfig(selectedBuildingName);
+                    stampSheetData.buildingName = selectedBuildingName;
+                    stampSheetData.floors = propCfg.floors;
+                    stampSheetData.units = propCfg.units;
+                    stampSheetData.exclude4 = propCfg.exclude4;
+                    stampSheetData.exclude9 = propCfg.exclude9;
+                }
+                switchTab('stamp');
+            }
+        }
+    };
+
+    function initEdgeSwipeBack() {
+        document.addEventListener('touchstart', (e) => {
+            if (!isAuthenticated) return;
+            if (e.touches && e.touches.length === 1) {
+                const t = e.touches[0];
+                touchStartX = t.clientX;
+                touchStartY = t.clientY;
+                isEdgeSwipeCandidate = t.clientX <= 35;
+            }
+        }, { passive: true });
+
+        document.addEventListener('touchend', (e) => {
+            if (!isAuthenticated || !isEdgeSwipeCandidate) return;
+            isEdgeSwipeCandidate = false;
+            if (e.changedTouches && e.changedTouches.length === 1) {
+                const t = e.changedTouches[0];
+                const dx = t.clientX - touchStartX;
+                const dy = Math.abs(t.clientY - touchStartY);
+                if (dx > 75 && dy < 80) {
+                    navigateBackBySwipe();
+                }
+            }
+        }, { passive: true });
+    }
+
+    function navigateBackBySwipe() {
+        if (currentViewName === "sign") {
+            backFromSignPage();
+        } else if (currentViewName === "stamp") {
+            if (selectedBuildingName) {
+                backToPropertyDetail();
+            } else {
+                switchTab('dashboard');
+            }
+        } else if (currentViewName === "detail") {
+            switchTab('dashboard');
+        } else if (currentViewName === "property-add") {
+            switchTab('dashboard');
+        }
+    }
+
+    function hideAllSections() {
+        [
+            'section-dashboard',
+            'section-property-add',
+            'section-property-detail',
+            'section-stamp',
+            'section-sign-page',
+            'section-qr'
+        ].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        });
+    }
+
+    function generateTimeOptions() {
+        const select = document.getElementById('input-time');
+        const startHour = 9;
+        const endHour = 18;
+
+        for (let h = startHour; h <= endHour; h++) {
+            for (let m = 0; m < 60; m += 15) {
+                if (h === endHour && m > 0) break;
+                const hourStr = String(h).padStart(2, '0');
+                const minStr = String(m).padStart(2, '0');
+                const timeStr = `${hourStr}:${minStr}`;
+                const option = document.createElement('option');
+                option.value = timeStr;
+                option.textContent = timeStr;
+                select.appendChild(option);
+            }
+        }
+    }
+
+    function checkPassword() {
+        const pass = document.getElementById('password-input').value;
+        if (pass === "1234") {
+            isAuthenticated = true;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('main-screen').classList.remove('hidden');
+            startAllListeners();
+        } else {
+            document.getElementById('login-error').innerText = "パスワードが間違っています。";
+        }
+    }
+
+    function startAllListeners() {
+        startRealtimeListener();
+        startPropertiesListener();
+        startStampRealtimeListener();
+    }
+
+    function switchTab(tabName) {
+        hideAllSections();
+        document.getElementById('tab-dashboard').classList.remove('active');
+        document.getElementById('tab-stamp').classList.remove('active');
+        document.getElementById('tab-qr').classList.remove('active');
+
+        const backBtn = document.getElementById('stamp-back-detail-btn');
+        if (backBtn) backBtn.classList.add('hidden');
+
+        if (tabName === 'dashboard') {
+            currentViewName = "dashboard";
+            document.getElementById('section-dashboard').classList.remove('hidden');
+            document.getElementById('tab-dashboard').classList.add('active');
+            renderDashboard();
+        } else if (tabName === 'stamp') {
+            currentViewName = "stamp";
+            document.getElementById('section-stamp').classList.remove('hidden');
+            document.getElementById('tab-stamp').classList.add('active');
+            if (selectedBuildingName && backBtn) {
+                backBtn.classList.remove('hidden');
+            }
+            const dateInput = document.getElementById('stamp-inspection-date');
+            if (dateInput) {
+                dateInput.value = stampSheetData.inspectionDate || getTodayDateString();
+            }
+            renderStampTable();
+        } else {
+            currentViewName = "qr";
+            document.getElementById('section-qr').classList.remove('hidden');
+            document.getElementById('tab-qr').classList.add('active');
+        }
+    }
+
+    function openPropertyAddScreen() {
+        hideAllSections();
+        currentViewName = "property-add";
+        document.getElementById('tab-dashboard').classList.add('active');
+        document.getElementById('tab-stamp').classList.remove('active');
+        document.getElementById('tab-qr').classList.remove('active');
+        document.getElementById('section-property-add').classList.remove('hidden');
+        document.getElementById('new-prop-name').value = '';
+        document.getElementById('new-prop-staff').value = '';
+        document.getElementById('new-prop-floors').value = '3';
+        document.getElementById('new-prop-units').value = '6';
+        document.getElementById('new-prop-ex4').checked = false;
+        document.getElementById('new-prop-ex9').checked = false;
+    }
+
+    function saveNewProperty() {
+        const name = document.getElementById('new-prop-name').value.trim();
+        const staffName = document.getElementById('new-prop-staff').value.trim();
+        const floors = Math.max(1, Math.min(60, parseInt(document.getElementById('new-prop-floors').value, 10) || 1));
+        const units = Math.max(1, Math.min(30, parseInt(document.getElementById('new-prop-units').value, 10) || 1));
+        const exclude4 = document.getElementById('new-prop-ex4').checked;
+        const exclude9 = document.getElementById('new-prop-ex9').checked;
+
+        if (!name) {
+            alert("物件名を入力してください。");
+            return;
+        }
+
+        const existing = properties.find(p => p.name === name);
+        const docId = existing ? existing.id : ("prop-" + Date.now());
+
+        db.collection("properties").doc(docId).set({
+            name,
+            staffName,
+            floors,
+            units,
+            exclude4,
+            exclude9,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).then(() => {
+            alert(`物件「${name}」を保存しました。`);
+            switchTab('dashboard');
+        }).catch(err => {
+            console.error("物件保存エラー:", err);
+            alert("保存に失敗しました。");
+        });
+    }
+
+    function startPropertiesListener() {
+        db.collection("properties").onSnapshot((snapshot) => {
+            properties = [];
+            snapshot.forEach((doc) => {
+                const d = doc.data();
+                properties.push({
+                    id: doc.id,
+                    name: d.name || "",
+                    staffName: d.staffName || "",
+                    floors: Number(d.floors) || 3,
+                    units: Number(d.units) || 6,
+                    exclude4: Boolean(d.exclude4),
+                    exclude9: Boolean(d.exclude9)
+                });
+            });
+            renderDashboard();
+            if (selectedBuildingName) {
+                renderPropertyDetail();
+                const propCfg = getPropertyConfig(selectedBuildingName);
+                if (!stampSheetData.buildingName || stampSheetData.buildingName === selectedBuildingName) {
+                    stampSheetData.buildingName = selectedBuildingName;
+                    stampSheetData.floors = propCfg.floors;
+                    stampSheetData.units = propCfg.units;
+                    stampSheetData.exclude4 = propCfg.exclude4;
+                    stampSheetData.exclude9 = propCfg.exclude9;
+                    renderStampTable();
+                }
+            }
+        }, err => console.error("物件取得エラー:", err));
+    }
+
+    function startRealtimeListener() {
+        db.collection("schedules").onSnapshot((snapshot) => {
+            schedules = [];
+            snapshot.forEach((doc) => {
+                let data = doc.data();
+                data.id = doc.id;
+                schedules.push(data);
+            });
+            renderDashboard();
+            if (selectedBuildingName) {
+                renderPropertyDetail();
+            }
+            if (stampSheetData.buildingName) {
+                syncSchedulesIntoStampRows(stampSheetData.buildingName);
+            }
+            renderStampTable();
+        }, err => console.error("データ取得エラー:", err));
+    }
+
+    function toggleRenameProperty(buildingName) {
+        openRenameBuilding = (openRenameBuilding === buildingName) ? null : buildingName;
+        renderDashboard();
+    }
+
+    function renameProperty(oldName) {
+        const inputEl = document.getElementById(`rename-input-${encodeURIComponent(oldName)}`);
+        if (!inputEl) return;
+        const newName = inputEl.value.trim();
+
+        if (!newName) {
+            alert("新しい物件名を入力してください。");
+            return;
+        }
+        if (oldName === newName) {
+            openRenameBuilding = null;
+            renderDashboard();
+            return;
+        }
+
+        const targets = schedules.filter(item => item.building === oldName);
+        const batch = db.batch();
+        targets.forEach(item => {
+            const ref = db.collection("schedules").doc(item.id);
+            batch.update(ref, { building: newName });
+        });
+
+        const propTarget = properties.find(p => p.name === oldName);
+        if (propTarget) {
+            batch.update(db.collection("properties").doc(propTarget.id), { name: newName });
+        }
+
+        batch.commit().then(() => {
+            openRenameBuilding = null;
+            alert(`「${oldName}」を「${newName}」に変更しました。`);
+        }).catch(err => {
+            console.error("物件名変更エラー:", err);
+            alert("物件名の変更に失敗しました。");
+        });
+    }
+
+    function buildGroupedMap() {
+        const grouped = {};
+        properties.forEach(p => {
+            if (p.name && !grouped[p.name]) {
+                grouped[p.name] = [];
+            }
+        });
+        schedules.forEach(item => {
+            if (!item.building) return;
+            if (!grouped[item.building]) {
+                grouped[item.building] = [];
+            }
+            grouped[item.building].push(item);
+        });
+        return grouped;
+    }
+
+    function getPropertyConfig(buildingName) {
+        const found = properties.find(p => p.name === buildingName);
+        if (found) return found;
+        return {
+            id: null,
+            name: buildingName,
+            staffName: "",
+            floors: 3,
+            units: 6,
+            exclude4: false,
+            exclude9: false
+        };
+    }
+
+    function renderDashboard() {
+        const container = document.getElementById('property-list-container');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const grouped = buildGroupedMap();
+        const sortedBuildings = Object.keys(grouped);
+
+        if (sortedBuildings.length === 0) {
+            container.innerHTML = '<p>登録されている物件・予定はありません。「＋ 物件追加」または「テストデータをクラウドに追加」から追加してください。</p>';
+            return;
+        }
+
+        sortedBuildings.forEach((building) => {
+            const items = grouped[building] || [];
+            const propCfg = getPropertyConfig(building);
+            const isRenaming = openRenameBuilding === building;
+            const encodedBuilding = encodeURIComponent(building);
+            const escapedAttrBuilding = building.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+
+            const exLabels = [];
+            if (propCfg.exclude4) exLabels.push("4号室除");
+            if (propCfg.exclude9) exLabels.push("9号室除");
+            const exText = exLabels.length ? ` / ${exLabels.join("・")}` : "";
+
+            const staffLabel = propCfg.staffName
+                ? `<span class="staff-badge">担当：${escapeHtml(propCfg.staffName)}</span>`
+                : `<span class="staff-badge">担当：未設定</span>`;
+
+            let renameHtml = '';
+            if (isRenaming) {
+                renameHtml = `
+                    <div class="rename-area">
+                        <input type="text" id="rename-input-${encodedBuilding}" value="${escapedAttrBuilding}" placeholder="統一したい物件名を入力">
+                        <button class="btn-small" onclick="renameProperty('${escapedAttrBuilding}')">確定</button>
+                        <button class="btn-secondary btn-small" onclick="toggleRenameProperty('${escapedAttrBuilding}')">取消</button>
+                    </div>
+                `;
+            }
+
+            const folderDiv = document.createElement('div');
+            folderDiv.className = 'property-folder';
+            folderDiv.innerHTML = `
+                <div class="folder-header">
+                    <div>
+                        <div class="folder-title-group">
+                            <button type="button" class="folder-title-btn" onclick="openPropertyDetail('${escapedAttrBuilding}')">
+                                📁 ${escapeHtml(building)} (${items.length}件)
+                            </button>
+                            <button type="button" class="icon-edit-btn" onclick="toggleRenameProperty('${escapedAttrBuilding}')" title="物件名変更">✒️</button>
+                        </div>
+                        <div class="folder-meta">${propCfg.floors}階 × ${propCfg.units}戸${exText}（タッチで時間別一覧を表示）</div>
+                    </div>
+                    <div class="folder-actions">
+                        <button class="btn-danger" onclick="deleteProperty('${escapedAttrBuilding}')">点検完了</button>
+                        ${staffLabel}
+                    </div>
+                    ${renameHtml}
+                </div>
+            `;
+            container.appendChild(folderDiv);
+        });
+    }
+
+    function openPropertyDetail(buildingName) {
+        selectedBuildingName = buildingName;
+        const statusEl = document.getElementById('detail-share-status');
+        if (statusEl) statusEl.innerText = "";
+        hideAllSections();
+        currentViewName = "detail";
+        document.getElementById('tab-dashboard').classList.add('active');
+        document.getElementById('tab-stamp').classList.remove('active');
+        document.getElementById('tab-qr').classList.remove('active');
+        document.getElementById('section-property-detail').classList.remove('hidden');
+        renderPropertyDetail();
+    }
+
+    function backToPropertyDetail() {
+        if (selectedBuildingName) {
+            openPropertyDetail(selectedBuildingName);
+        } else {
+            switchTab('dashboard');
+        }
+    }
+
+    function renderPropertyDetail() {
+        if (!selectedBuildingName) return;
+        const propCfg = getPropertyConfig(selectedBuildingName);
+        document.getElementById('detail-property-title').innerText = `🏢 ${selectedBuildingName}`;
+        const exText = [
+            propCfg.exclude4 ? "4号室を除く" : "",
+            propCfg.exclude9 ? "9号室を除く" : ""
+        ].filter(Boolean).join(" / ");
+        const staffText = propCfg.staffName ? ` ｜ 担当者：${propCfg.staffName}` : "";
+        document.getElementById('detail-property-meta').innerText =
+            `建物情報：${propCfg.floors}階 × 1フロア${propCfg.units}戸${exText ? `（${exText}）` : ""}${staffText} ｜ 指定時間順に並んでいます`;
+
+        const listEl = document.getElementById('detail-schedule-list');
+        const items = schedules
+            .filter(s => s.building === selectedBuildingName)
+            .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+
+        if (items.length === 0) {
+            listEl.innerHTML = '<p>この物件に送信された予定データはまだありません。</p>';
+            return;
+        }
+
+        listEl.innerHTML = items.map(sch => {
+            const timeLabel = sch.time ? `⏰ ${escapeHtml(sch.time)}` : '⏰ 時間未設定';
+            const dateLabel = sch.date ? `（${escapeHtml(sch.date)}）` : '';
+            const memoText = sch.memo ? sch.memo : '（メモなし）';
+            return `
+                <div class="schedule-item" id="item-${sch.id}">
+                    <div class="schedule-main">
+                        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                            <span class="time-highlight">${timeLabel}${dateLabel}</span>
+                            <span class="room-highlight">${escapeHtml(sch.room)}</span>
+                        </div>
+                        <button class="btn-danger btn-small" onclick="deleteSchedule('${sch.id}')">🗑️ 削除</button>
+                    </div>
+                    <div class="sub-info">
+                        お名前：${escapeHtml(sch.name || '-')}様 ／ 連絡先：${escapeHtml(sch.contact || '-')}
+                    </div>
+                    <div class="memo-section">
+                        <strong>📝 メモ:</strong> <span id="memo-text-${sch.id}">${escapeHtml(memoText)}</span>
+                        <div style="margin-top: 4px;">
+                            <button class="btn-small" style="background-color: #7f8c8d;" onclick="toggleMemoEdit('${sch.id}')">✏️ メモ編集</button>
+                        </div>
+                        <div id="memo-edit-${sch.id}" class="memo-input-area hidden">
+                            <input type="text" id="memo-input-${sch.id}" value="${escapeAttr(sch.memo || '')}" placeholder="メモを入力...">
+                            <button class="btn-small" onclick="saveMemo('${sch.id}')">保存</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function getPropertyShareUrl(buildingName) {
+        let baseUrl = window.location.href.split('?')[0];
+        if (!baseUrl.endsWith('/')) {
+            baseUrl += '/';
+        }
+        const sheetId = "prop-" + encodeURIComponent(buildingName);
+        return `${baseUrl}?stampSheet=${encodeURIComponent(sheetId)}&property=${encodeURIComponent(buildingName)}`;
+    }
+
+    function copyCurrentPropertyShareUrl() {
+        if (!selectedBuildingName) return;
+        const shareUrl = getPropertyShareUrl(selectedBuildingName);
+        copyTextToClipboard(shareUrl, `「${selectedBuildingName}」の共有URLをコピーしました: ${shareUrl}`, 'detail-share-status');
+    }
+
+    function openStampForCurrentProperty() {
+        if (!selectedBuildingName) return;
+        const propCfg = getPropertyConfig(selectedBuildingName);
+        const safeId = "prop-" + encodeURIComponent(selectedBuildingName);
+        currentStampSheetId = safeId;
+
+        stampSheetData.buildingName = selectedBuildingName;
+        stampSheetData.floors = propCfg.floors;
+        stampSheetData.units = propCfg.units;
+        stampSheetData.exclude4 = propCfg.exclude4;
+        stampSheetData.exclude9 = propCfg.exclude9;
+        if (!stampSheetData.inspectionDate) {
+            stampSheetData.inspectionDate = getTodayDateString();
+        }
+
+        syncSchedulesIntoStampRows(selectedBuildingName);
+
+        db.collection("stampSheets").doc(currentStampSheetId).set(stampSheetData, { merge: true })
+            .catch(err => console.error("印取り用紙初期化エラー:", err));
+
+        startStampRealtimeListener();
+        switchTab('stamp');
+    }
+
+    function normalizeRoomKey(roomStr) {
+        if (!roomStr) return "";
+        const raw = String(roomStr).replace(/号室/g, "").trim();
+        const match = raw.match(/^(\d+)F?[-ー]?(\d+)$/i);
+        if (match) {
+            const floorNum = parseInt(match[1], 10);
+            const unitNum = parseInt(match[2], 10);
+            return `${floorNum}${String(unitNum).padStart(2, '0')}`;
+        }
+        if (/^\d{1,2}$/.test(raw) && raw.length === 2) {
+            const floorNum = parseInt(raw[0], 10);
+            const unitNum = parseInt(raw[1], 10);
+            return `${floorNum}${String(unitNum).padStart(2, '0')}`;
+        }
+        return raw;
+    }
+
+    function syncSchedulesIntoStampRows(buildingName) {
+        const targetItems = schedules.filter(s => s.building === buildingName);
+        targetItems.forEach(sch => {
+            const key = normalizeRoomKey(sch.room);
+            if (!key) return;
+            if (!stampSheetData.rows[key]) {
+                stampSheetData.rows[key] = { timeSpec: "", memo: "", sign: "" };
+            }
+            if (sch.time) {
+                const timeStr = sch.date ? `${sch.date} ${sch.time}` : sch.time;
+                if (!stampSheetData.rows[key].timeSpec) {
+                    stampSheetData.rows[key].timeSpec = timeStr;
+                }
+            }
+            const existingMemo = stampSheetData.rows[key].memo || stampSheetData.rows[key].remark || "";
+            if (sch.memo && !existingMemo) {
+                stampSheetData.rows[key].memo = sch.memo;
+            }
+        });
+    }
+
+    function startStampRealtimeListener() {
+        db.collection("stampSheets").doc(currentStampSheetId).onSnapshot((doc) => {
+            if (doc.exists) {
+                const d = doc.data();
+                stampSheetData = {
+                    buildingName: d.buildingName || stampSheetData.buildingName || selectedBuildingName || "",
+                    inspectionDate: d.inspectionDate || stampSheetData.inspectionDate || getTodayDateString(),
+                    floors: Number(d.floors) || stampSheetData.floors || 3,
+                    units: Number(d.units) || stampSheetData.units || 6,
+                    exclude4: Boolean(d.exclude4),
+                    exclude9: Boolean(d.exclude9),
+                    rows: d.rows || {}
+                };
+                const dateInput = document.getElementById('stamp-inspection-date');
+                if (dateInput && document.activeElement !== dateInput) {
+                    dateInput.value = stampSheetData.inspectionDate;
+                }
+            }
+            if (stampSheetData.buildingName) {
+                syncSchedulesIntoStampRows(stampSheetData.buildingName);
+            }
+            renderStampTable();
+        }, err => {
+            console.error("印取り用紙取得エラー:", err);
+            renderStampTable();
+        });
+    }
+
+    function updateStampInspectionDate(newDate) {
+        stampSheetData.inspectionDate = newDate || getTodayDateString();
+        persistStampSheet();
+    }
+
+    function generateRoomList() {
+        const rooms = [];
+        const floors = Number(stampSheetData.floors) || 1;
+        const units = Number(stampSheetData.units) || 1;
+
+        for (let f = 1; f <= floors; f++) {
+            for (let u = 1; u <= units; u++) {
+                if (stampSheetData.exclude4 && u === 4) continue;
+                if (stampSheetData.exclude9 && u === 9) continue;
+                const unitStr = String(u).padStart(2, '0');
+                rooms.push(`${f}${unitStr}`);
+            }
+        }
+        return rooms;
+    }
+
+    function renderStampTable() {
+        const container = document.getElementById('stamp-sheet-container');
+        if (!container) return;
+
+        const rooms = generateRoomList();
+        const buildingLabel = stampSheetData.buildingName ? escapeHtml(stampSheetData.buildingName) : "（物件名未設定）";
+        const dateLabel = stampSheetData.inspectionDate ? escapeHtml(stampSheetData.inspectionDate) : "（日程未設定）";
+        const propCfg = stampSheetData.buildingName ? getPropertyConfig(stampSheetData.buildingName) : null;
+        const staffText = (propCfg && propCfg.staffName) ? ` ／ 担当：${escapeHtml(propCfg.staffName)}` : "";
+
+        const headerHtml = `
+            <div class="pdf-header-box">
+                <h3 class="pdf-header-title">🏢 物件名：${buildingLabel}（全${rooms.length}戸）</h3>
+                <div class="pdf-header-meta">📅 日程：${dateLabel}${staffText}</div>
+            </div>
+        `;
+
+        const rowsHtml = rooms.map(room => {
+            const rowData = (stampSheetData.rows && stampSheetData.rows[room]) ? stampSheetData.rows[room] : {};
+            const timeSpec = rowData.timeSpec || "";
+            const memo = rowData.memo || rowData.remark || "";
+            const signData = rowData.sign || "";
+            const escapedRoom = room.replace(/'/g, "\\'");
+
+            return `
+                <tr>
+                    <td class="room-col">${room}</td>
+                    <td class="sign-cell-box">
+                        ${signData
+                            ? `<img class="sign-thumb" src="${signData}" alt="${room}サイン"><span class="sign-status-done">✓ サイン済</span>`
+                            : `<span class="sign-status-empty">未記入</span>`}
+                        <button type="button" class="btn-secondary btn-small" onclick="openSignPage('${escapedRoom}')">✍️ サインページ</button>
+                    </td>
+                    <td>
+                        <div class="time-cell-box" onclick="openTimeModal('${escapedRoom}')">
+                            ${timeSpec
+                                ? `<span class="time-badge-pill">⏰ ${escapeHtml(timeSpec)}</span>`
+                                : `<span style="color:#94a3b8;font-size:12px;">タッチで時間指定</span>`}
+                        </div>
+                    </td>
+                    <td class="memo-cell">
+                        <div class="memo-text">${memo ? escapeHtml(memo) : '<span style="color:#94a3b8;font-size:12px;">（メモなし）</span>'}</div>
+                        <button type="button" class="btn-small" style="background:#475569;" onclick="toggleStampMemoEdit('${escapedRoom}')">📝 メモ編集</button>
+                        <div id="stamp-memo-edit-${room}" class="memo-input-area hidden">
+                            <input type="text" id="stamp-memo-input-${room}" value="${escapeAttr(memo)}" placeholder="メモを入力...">
+                            <button type="button" class="btn-small" onclick="saveStampMemo('${escapedRoom}')">保存</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            ${headerHtml}
+            <div class="table-wrap">
+                <table class="stamp-table">
+                    <thead>
+                        <tr>
+                            <th>部屋番号</th>
+                            <th>サイン</th>
+                            <th>時間指定</th>
+                            <th>メモ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    function exportStampPdf() {
+        const prevTitle = document.title;
+        const bName = stampSheetData.buildingName || "印取り用紙";
+        const dStr = stampSheetData.inspectionDate || getTodayDateString();
+        document.title = `${bName}_${dStr}_印取り用紙`;
+        window.print();
+        setTimeout(() => {
+            document.title = prevTitle;
+        }, 500);
+    }
+
+    function openTimeModal(room) {
+        editingTimeRoom = room;
+        const current = (stampSheetData.rows && stampSheetData.rows[room]) ? (stampSheetData.rows[room].timeSpec || "") : "";
+        document.getElementById('time-modal-title').innerText = `${room} - 時間指定`;
+        document.getElementById('time-modal-input').value = current;
+        document.getElementById('time-modal').classList.remove('hidden');
+    }
+
+    function closeTimeModal() {
+        document.getElementById('time-modal').classList.add('hidden');
+        editingTimeRoom = null;
+    }
+
+    function saveTimeModal() {
+        if (!editingTimeRoom) return;
+        const val = document.getElementById('time-modal-input').value.trim();
+        if (!stampSheetData.rows[editingTimeRoom]) {
+            stampSheetData.rows[editingTimeRoom] = { timeSpec: "", memo: "", sign: "" };
+        }
+        stampSheetData.rows[editingTimeRoom].timeSpec = val;
+        persistStampSheet();
+        closeTimeModal();
+    }
+
+    function toggleStampMemoEdit(room) {
+        const el = document.getElementById(`stamp-memo-edit-${room}`);
+        if (el) el.classList.toggle('hidden');
+    }
+
+    function saveStampMemo(room) {
+        const inputEl = document.getElementById(`stamp-memo-input-${room}`);
+        if (!inputEl) return;
+        if (!stampSheetData.rows[room]) {
+            stampSheetData.rows[room] = { timeSpec: "", memo: "", sign: "" };
+        }
+        stampSheetData.rows[room].memo = inputEl.value.trim();
+        persistStampSheet();
+    }
+
+    function openSignPage(room) {
+        editingSignRoom = room;
+        hideAllSections();
+        currentViewName = "sign";
+        document.getElementById('section-sign-page').classList.remove('hidden');
+        document.getElementById('sign-page-title').innerText = `✍️ ${room} サイン記入ページ`;
+        document.getElementById('sign-page-subtitle').innerText =
+            stampSheetData.buildingName ? `物件：${stampSheetData.buildingName}` : "印取り用紙サイン";
+
+        const existingSign = (stampSheetData.rows && stampSheetData.rows[room]) ? (stampSheetData.rows[room].sign || "") : "";
+        loadExistingSignatureToCanvas(existingSign);
+        updateSavedSignPreview(existingSign);
+    }
+
+    function backFromSignPage() {
+        editingSignRoom = null;
+        isDrawing = false;
+        switchTab('stamp');
+    }
+
+    function updateSavedSignPreview(dataUrl) {
+        const img = document.getElementById('current-saved-sign-preview');
+        const emptyText = document.getElementById('no-saved-sign-text');
+        if (dataUrl) {
+            img.src = dataUrl;
+            img.classList.remove('hidden');
+            emptyText.classList.add('hidden');
+        } else {
+            img.src = "";
+            img.classList.add('hidden');
+            emptyText.classList.remove('hidden');
+        }
+    }
+
+    function loadExistingSignatureToCanvas(dataUrl) {
+        const canvas = document.getElementById('sign-canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        hasDrawnStroke = false;
+
+        if (dataUrl) {
+            const img = new Image();
+            img.onload = function() {
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                hasDrawnStroke = true;
+            };
+            img.src = dataUrl;
+        }
+    }
+
+    function clearSignCanvas() {
+        const canvas = document.getElementById('sign-canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        hasDrawnStroke = false;
+    }
+
+    function initCanvasEvents() {
+        const canvas = document.getElementById('sign-canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#0f172a';
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            isDrawing = true;
+            hasDrawnStroke = true;
+            const pos = getPos(e);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+        }
+
+        function moveDraw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+        }
+
+        function endDraw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            isDrawing = false;
+            ctx.closePath();
+        }
+
+        canvas.addEventListener('mousedown', startDraw);
+        canvas.addEventListener('mousemove', moveDraw);
+        window.addEventListener('mouseup', endDraw);
+
+        canvas.addEventListener('touchstart', startDraw, { passive: false });
+        canvas.addEventListener('touchmove', moveDraw, { passive: false });
+        window.addEventListener('touchend', endDraw, { passive: false });
+    }
+
+    function saveSignaturePage() {
+        if (!editingSignRoom) return;
+        const canvas = document.getElementById('sign-canvas');
+        const dataUrl = hasDrawnStroke ? canvas.toDataURL("image/png") : "";
+
+        if (!stampSheetData.rows[editingSignRoom]) {
+            stampSheetData.rows[editingSignRoom] = { timeSpec: "", memo: "", sign: "" };
+        }
+        stampSheetData.rows[editingSignRoom].sign = dataUrl;
+        updateSavedSignPreview(dataUrl);
+        persistStampSheet();
+        backFromSignPage();
+    }
+
+    function persistStampSheet() {
+        db.collection("stampSheets").doc(currentStampSheetId).set({
+            buildingName: stampSheetData.buildingName || "",
+            inspectionDate: stampSheetData.inspectionDate || getTodayDateString(),
+            floors: stampSheetData.floors,
+            units: stampSheetData.units,
+            exclude4: stampSheetData.exclude4,
+            exclude9: stampSheetData.exclude9,
+            rows: stampSheetData.rows
+        }, { merge: true }).then(() => {
+            renderStampTable();
+        }).catch(err => {
+            console.error("印取り用紙保存エラー:", err);
+            renderStampTable();
+        });
+    }
+
+    function copyTextToClipboard(text, successMsg, statusElementId) {
+        const setStatus = () => {
+            if (statusElementId) {
+                const el = document.getElementById(statusElementId);
+                if (el) el.innerText = successMsg;
+            }
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(setStatus).catch(() => {
+                prompt("共有用URLはこちらです:", text);
+                setStatus();
+            });
+        } else {
+            prompt("共有用URLはこちらです:", text);
+            setStatus();
+        }
+    }
+
+    function copyStampShareUrl() {
+        let baseUrl = window.location.href.split('?')[0];
+        if (!baseUrl.endsWith('/')) {
+            baseUrl += '/';
+        }
+        const propQuery = stampSheetData.buildingName
+            ? `&property=${encodeURIComponent(stampSheetData.buildingName)}`
+            : "";
+        const shareUrl = `${baseUrl}?stampSheet=${encodeURIComponent(currentStampSheetId)}${propQuery}`;
+        copyTextToClipboard(shareUrl, `共有URLをコピーしました: ${shareUrl}`, 'stamp-share-status');
+    }
+
+    function generateQRCode() {
+        const text = document.getElementById('qr-text-input').value.trim();
+        if (!text) return;
+        const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(text)}`;
+        document.getElementById('qr-image').src = qrApiUrl;
+        document.getElementById('qr-result-area').classList.remove('hidden');
+    }
+
+    function submitForm() {
+        const building = document.getElementById('input-building').value.trim();
+        const room = document.getElementById('input-room').value.trim();
+        const name = document.getElementById('input-name').value.trim();
+        const contact = document.getElementById('input-contact').value.trim();
+        const time = document.getElementById('input-time').value;
+        const date = document.getElementById('input-date').value;
+        const memo = document.getElementById('input-memo').value.trim();
+
+        if (!building || !room || !name || !time) {
+            alert("建物名、部屋番号、お名前、希望時間は必須です。");
+            return;
+        }
+
+        db.collection("schedules").add({
+            building,
+            room,
+            name,
+            contact,
+            time,
+            date,
+            memo,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).then(() => {
+            alert("送信が完了しました！");
+            document.getElementById('input-building').value = '';
+            document.getElementById('input-room').value = '';
+            document.getElementById('input-name').value = '';
+            document.getElementById('input-contact').value = '';
+            document.getElementById('input-time').selectedIndex = 0;
+            document.getElementById('input-date').value = '';
+            document.getElementById('input-memo').value = '';
+
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('form') === 'open') {
+                document.body.innerHTML = "<div style='text-align:center; padding:50px; font-family:sans-serif;'><h2>ご登録ありがとうございました！</h2><p>予定の送信が完了しました。このページは閉じて大丈夫です。</p></div>";
+            } else {
+                switchTab('dashboard');
+            }
+        }).catch(error => {
+            console.error("送信エラー:", error);
+            alert("送信に失敗しました。");
+        });
+    }
+
+    function deleteSchedule(id) {
+        if (confirm("この予定を削除してもよろしいですか？")) {
+            db.collection("schedules").doc(id).delete();
+        }
+    }
+
+    function deleteProperty(buildingName) {
+        if (confirm(`点検完了として「${buildingName}」のデータを削除しますか？`)) {
+            const targets = schedules.filter(item => item.building === buildingName);
+            targets.forEach(item => {
+                db.collection("schedules").doc(item.id).delete();
+            });
+            const propTarget = properties.find(p => p.name === buildingName);
+            if (propTarget) {
+                db.collection("properties").doc(propTarget.id).delete();
+            }
+            if (selectedBuildingName === buildingName) {
+                selectedBuildingName = null;
+                switchTab('dashboard');
+            }
+        }
+    }
+
+    function toggleMemoEdit(id) {
+        document.getElementById(`memo-edit-${id}`).classList.toggle('hidden');
+    }
+
+    function saveMemo(id) {
+        const inputVal = document.getElementById(`memo-input-${id}`).value.trim();
+        db.collection("schedules").doc(id).update({ memo: inputVal });
+    }
+
+    function addSampleData() {
+        db.collection("properties").add({
+            name: "〇〇ハイツ",
+            staffName: "山田 太郎",
+            floors: 3,
+            units: 6,
+            exclude4: true,
+            exclude9: false,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        db.collection("schedules").add({
+            building: "〇〇ハイツ",
+            room: "101",
+            name: "テスト 太郎",
+            contact: "090-0000-0000",
+            time: "10:00",
+            date: "",
+            memo: "9:00〜10:00、1日不在等。",
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).then(() => {
+            alert("テストデータを追加しました！");
+        });
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
+    function escapeAttr(str) {
+        return String(str).replace(/"/g, "&quot;");
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,2864 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>見積書作成・フォーマット自動流し込みシステム</title>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Inter"', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- SheetJS (Excel .xlsx / .xls 読込・書込) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- PDF.js (PDFフォーマット描画) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- html2canvas & jsPDF (日本語A4見積書PDF出力) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    /* 基本リセットとスマホ・PC共通の快適スクロール・タップ設定 */
+    html, body {
+      font-family: 'Noto Sans JP', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* A4用紙比率（210mm x 297mm）のプレビューシート */
+    .a4-sheet {
+      width: 794px;
+      min-height: 1123px;
+      background: #ffffff;
+      box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.18);
+      position: relative;
+      box-sizing: border-box;
+      flex-shrink: 0;
+    }
+
+    /* PDFドラッグ配置フィールド */
+    .draggable-field {
+      position: absolute;
+      cursor: move;
+      user-select: none;
+      touch-action: none;
+      border: 1.5px dashed rgba(37, 99, 235, 0.55);
+      background: rgba(239, 246, 255, 0.72);
+      border-radius: 6px;
+      padding: 4px 8px;
+      transition: box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+      z-index: 20;
+    }
+
+    .draggable-field:hover {
+      border-color: #1d4ed8;
+      background: rgba(219, 234, 254, 0.85);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.18);
+    }
+
+    .draggable-field.selected {
+      border: 2px solid #2563eb;
+      background: rgba(219, 234, 254, 0.92);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+      z-index: 30;
+    }
+
+    .field-handle-badge {
+      position: absolute;
+      top: -18px;
+      left: -1px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px 4px 0 0;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col pb-24">
+
+  <!-- トースト通知エリア -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[70] flex flex-col gap-2 max-w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- ローディングオーバーレイ -->
+  <div id="loading-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex items-center gap-4 max-w-sm w-full border border-slate-200">
+      <div class="w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full animate-spin flex-shrink-0"></div>
+      <p id="loading-message" class="text-sm font-bold text-slate-800 leading-snug">処理を実行中...</p>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ヘッダーバー（スマホでも折り返し・重なりゼロ、タップ領域44px以上確保） -->
+  <!-- ===================================================================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- アプリタイトル -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm flex-shrink-0">
+              <i class="fa-solid fa-file-invoice-dollar text-lg"></i>
+            </div>
+            <div class="min-w-0">
+              <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">見積書作成・自動流し込み</h1>
+              <p class="text-[11px] text-slate-500 truncate">Excel / PDF フォーマット対応・カタログ単価自動算出</p>
+            </div>
+          </div>
+
+          <!-- 見本Excelテンプレ取得ボタン（スマホでも押しやすいサイズ） -->
+          <button type="button" onclick="downloadSampleExcelTemplate()" class="min-h-[44px] px-3 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition flex items-center gap-1.5 flex-shrink-0">
+            <i class="fa-solid fa-file-excel"></i>
+            <span>見本Excel</span>
+          </button>
+        </div>
+
+        <!-- アクションボタン群（スマホでは2列グリッドで整列し、折り返しや重なりを防止） -->
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-2">
+          <button type="button" onclick="openCatalogModal('urls')" class="min-h-[44px] px-3 py-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-book-open-reader text-amber-600 flex-shrink-0"></i>
+            <span class="truncate">カタログ・単価</span>
+            <span id="header-catalog-count" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">0</span>
+          </button>
+
+          <button type="button" onclick="openTemplateManagerModal('save')" class="min-h-[44px] px-3 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-folder-plus flex-shrink-0"></i>
+            <span class="truncate">フォーマット保存</span>
+          </button>
+
+          <button type="button" onclick="openTemplateManagerModal('list')" class="min-h-[44px] px-3 py-2 text-xs font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-folder-open text-indigo-600 flex-shrink-0"></i>
+            <span class="truncate">防災ネット/見積書</span>
+            <span id="header-saved-count" class="bg-indigo-600 text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">0</span>
+          </button>
+
+          <button type="button" onclick="fillSampleData()" class="min-h-[44px] px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-wand-magic-sparkles text-brand-600 flex-shrink-0"></i>
+            <span class="truncate">サンプル入力</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 「防災ネット / 見積書」フォルダ保存・呼び出しモーダル                -->
+  <!-- ===================================================================== -->
+  <div id="template-manager-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-slate-200 flex flex-col max-h-[88vh]">
+      <!-- モーダルヘッダー -->
+      <div class="bg-gradient-to-r from-indigo-700 to-blue-700 px-4 sm:px-5 py-4 text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center flex-shrink-0">
+            <i class="fa-solid fa-folder-tree text-amber-300 text-lg"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-[11px] text-indigo-100 font-medium truncate">
+              <i class="fa-regular fa-folder-open"></i>
+              <span>防災ネット</span>
+              <span>/</span>
+              <span class="text-white font-bold">見積書</span>
+            </div>
+            <h3 class="text-sm sm:text-base font-bold truncate">フォーマット・マッピング保存管理</h3>
+          </div>
+        </div>
+        <button type="button" onclick="closeTemplateManagerModal()" class="min-w-[44px] min-h-[44px] text-white/80 hover:text-white rounded-xl hover:bg-white/10 transition flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- モーダルタブ -->
+      <div class="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 pt-3 flex items-center gap-2 overflow-x-auto">
+        <button type="button" id="tpl-tab-save" onclick="switchTemplateModalTab('save')" class="min-h-[42px] px-4 py-2 text-xs font-bold rounded-t-xl bg-white text-indigo-700 border-t border-x border-slate-200 whitespace-nowrap">
+          <i class="fa-solid fa-floppy-disk mr-1.5"></i>現在の設定を保存
+        </button>
+        <button type="button" id="tpl-tab-list" onclick="switchTemplateModalTab('list')" class="min-h-[42px] px-4 py-2 text-xs font-bold rounded-t-xl text-slate-600 hover:text-slate-900 whitespace-nowrap">
+          <i class="fa-solid fa-list mr-1.5"></i>保存済み一覧
+        </button>
+      </div>
+
+      <!-- モーダルボディ -->
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+        <!-- 保存パネル -->
+        <div id="tpl-panel-save" class="space-y-4">
+          <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 space-y-3">
+            <p class="text-xs font-bold text-indigo-900">
+              保存先フォルダ：<span class="font-mono bg-white px-2 py-0.5 rounded border border-indigo-200">防災ネット / 見積書</span>
+            </p>
+            <div class="space-y-1">
+              <label for="save-template-name" class="block text-xs font-bold text-slate-700">フォーマット名（テンプレート名）</label>
+              <input type="text" id="save-template-name" placeholder="例: 消防設備見積フォーマット（A4）" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500">
+            </div>
+            <div class="space-y-1">
+              <label for="save-template-memo" class="block text-xs font-bold text-slate-700">メモ（任意）</label>
+              <input type="text" id="save-template-memo" placeholder="例: 宛名・明細座標調整済み" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500">
+            </div>
+            <div class="pt-1 flex flex-col sm:flex-row gap-2 sm:justify-end">
+              <button type="button" onclick="saveCurrentTemplateToFolder()" class="min-h-[44px] px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-check"></i>
+                <span>「防災ネット / 見積書」に保存</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- JSONファイル読込（インポート） -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <p class="text-xs font-bold text-slate-800">JSONバックアップファイルから復元</p>
+              <p class="text-[11px] text-slate-500">書き出した <span class="font-mono">.json</span> ファイルを選択して読み込みます。</p>
+            </div>
+            <div>
+              <input type="file" id="import-template-json-input" accept=".json,application/json" class="hidden" onchange="importTemplateJsonFile(event)">
+              <button type="button" onclick="document.getElementById('import-template-json-input').click()" class="min-h-[44px] w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-file-import text-indigo-600"></i>
+                <span>JSONを読み込む</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 保存済み一覧パネル -->
+        <div id="tpl-panel-list" class="hidden space-y-3">
+          <div id="saved-templates-list" class="space-y-2.5">
+            <!-- JSで描画 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- モーダルフッター（重なり・改行崩れ防止のため明確に配置） -->
+      <div class="bg-slate-50 px-4 sm:px-5 py-3 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+        <p class="text-xs text-slate-500 flex items-center gap-1.5">
+          <i class="fa-solid fa-database text-indigo-500 flex-shrink-0"></i>
+          <span>ブラウザ内ストレージ（大容量対応）に自動永続化</span>
+        </p>
+        <button type="button" onclick="closeTemplateManagerModal()" class="min-h-[44px] px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-300 rounded-xl transition">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- カタログURL登録・AI単価自動抽出・単価マスタ管理モーダル              -->
+  <!-- ===================================================================== -->
+  <div id="catalog-manager-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-slate-200 flex flex-col max-h-[88vh]">
+      <!-- ヘッダー -->
+      <div class="bg-gradient-to-r from-amber-600 to-orange-600 px-4 sm:px-5 py-4 text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center flex-shrink-0">
+            <i class="fa-solid fa-book-open-reader text-amber-100 text-lg"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-bold truncate">カタログURL連携・AI単価マスタ管理</h3>
+            <p class="text-[11px] text-amber-100 leading-snug">メーカーカタログURLから製品・標準単価をAI自動抽出し、見積明細へ自動反映します</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCatalogModal()" class="min-w-[44px] min-h-[44px] text-white/80 hover:text-white rounded-xl hover:bg-white/10 transition flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- タブ切替（横スクロール対応で文字潰れ・折り返し崩れを防止） -->
+      <div class="bg-amber-50/80 border-b border-amber-200 px-4 sm:px-5 pt-3 flex items-center gap-2 overflow-x-auto">
+        <button type="button" id="cat-tab-urls" onclick="switchCatalogModalTab('urls')" class="min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-t-xl bg-white text-amber-900 border-t border-x border-amber-200 whitespace-nowrap">
+          <i class="fa-solid fa-link mr-1.5"></i>1. カタログURL登録 &amp; AI抽出
+        </button>
+        <button type="button" id="cat-tab-master" onclick="switchCatalogModalTab('master')" class="min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-t-xl text-amber-900/75 hover:text-amber-950 whitespace-nowrap">
+          <i class="fa-solid fa-table-list mr-1.5"></i>2. 単価マスタ一覧 (<span id="modal-master-count">0</span>)
+        </button>
+        <button type="button" id="cat-tab-paste" onclick="switchCatalogModalTab('paste')" class="min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-t-xl text-amber-900/75 hover:text-amber-950 whitespace-nowrap">
+          <i class="fa-solid fa-paste mr-1.5"></i>3. コピペ・CSV読込
+        </button>
+      </div>
+
+      <!-- ボディ（ラベル上段配置・入力欄 w-full・十分な余白） -->
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5">
+
+        <!-- TAB 1: カタログURL登録 & AI自動抽出 -->
+        <div id="cat-panel-urls" class="space-y-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
+            <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-plus-circle text-amber-600"></i>
+              <span>新しいメーカーカタログURLを登録</span>
+            </h4>
+
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <label for="cat-input-maker" class="block text-xs font-bold text-slate-700">メーカー名</label>
+                <input type="text" id="cat-input-maker" list="maker-presets" placeholder="例: パナソニック / 能美防災" class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-amber-500">
+                <datalist id="maker-presets">
+                  <option value="パナソニック">
+                  <option value="能美防災">
+                  <option value="ホーチキ">
+                  <option value="ニッタン">
+                  <option value="ヤマトプロテック">
+                  <option value="モリタ宮田工業">
+                  <option value="初田製作所">
+                  <option value="アイホン">
+                </datalist>
+              </div>
+
+              <div class="space-y-1">
+                <label for="cat-input-url" class="block text-xs font-bold text-slate-700">カタログURL（Webページ・PDF直リンク等）</label>
+                <input type="url" id="cat-input-url" placeholder="https://example.co.jp/catalog/..." class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-amber-500">
+              </div>
+
+              <div class="space-y-1">
+                <label for="cat-input-keyword" class="block text-xs font-bold text-slate-700">抽出キーワード（任意）</label>
+                <input type="text" id="cat-input-keyword" placeholder="例: 感知器, 消火器" class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-amber-500">
+              </div>
+            </div>
+
+            <p class="text-xs text-slate-600 leading-relaxed">
+              ※URLを登録すると、AI（Web検索連携）がカタログ記載の製品・型番・標準価格を自動抽出します。
+            </p>
+
+            <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button type="button" onclick="addCatalogUrlOnly()" class="min-h-[44px] w-full sm:w-auto px-4 py-2.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs sm:text-sm font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-bookmark text-slate-500"></i>
+                <span>URLのみ登録</span>
+              </button>
+              <button type="button" onclick="addAndExtractCatalogUrl()" class="min-h-[44px] w-full sm:w-auto px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>登録してAIで製品・単価を抽出</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 登録済みカタログURL一覧 -->
+          <div class="space-y-2.5">
+            <h4 class="text-sm font-bold text-slate-800">登録済みカタログURLリスト</h4>
+            <div id="catalog-url-list" class="space-y-2.5">
+              <!-- JSで描画 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: 単価マスタ一覧 -->
+        <div id="cat-panel-master" class="hidden space-y-3.5">
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div class="relative flex-1">
+              <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="master-search-input" placeholder="メーカー名・品目・型番で絞り込み..." oninput="renderCatalogMasterTable()" class="w-full min-h-[42px] bg-white pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-amber-500">
+            </div>
+            <button type="button" onclick="addManualMasterRow()" class="min-h-[42px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 flex-shrink-0">
+              <i class="fa-solid fa-plus"></i>
+              <span>手動で1件追加</span>
+            </button>
+          </div>
+
+          <div class="border border-slate-200 rounded-xl overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs min-w-[600px]">
+              <thead class="bg-slate-100 text-slate-700">
+                <tr>
+                  <th class="p-3 border-b font-bold w-36">メーカー</th>
+                  <th class="p-3 border-b font-bold">品目・型番</th>
+                  <th class="p-3 border-b font-bold text-right w-32">標準単価(円)</th>
+                  <th class="p-3 border-b font-bold w-44">参照カタログURL</th>
+                  <th class="p-3 border-b font-bold text-center w-28">操作</th>
+                </tr>
+              </thead>
+              <tbody id="catalog-master-tbody" class="divide-y divide-slate-100">
+                <!-- JSで描画 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 3: カタログ本文/表コピペ・CSV一括取り込み -->
+        <div id="cat-panel-paste" class="hidden space-y-4">
+          <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-3.5">
+            <h4 class="text-sm font-bold text-blue-950 flex items-center gap-2">
+              <i class="fa-solid fa-robot text-blue-600"></i>
+              <span>カタログテキスト貼付・CSV/Excel価格表取込</span>
+            </h4>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              カタログからコピーした製品一覧テキストを貼り付けると、AIがメーカー・品目・標準単価を自動抽出してマスタに登録します。
+            </p>
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <label for="paste-maker-name" class="block text-xs font-bold text-slate-700">対象メーカー名</label>
+                <input type="text" id="paste-maker-name" list="maker-presets" placeholder="例: 能美防災" class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl">
+              </div>
+              <div class="space-y-1">
+                <label for="paste-source-url" class="block text-xs font-bold text-slate-700">参照カタログURL（任意）</label>
+                <input type="url" id="paste-source-url" placeholder="https://..." class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl">
+              </div>
+              <div class="space-y-1">
+                <label for="paste-catalog-text" class="block text-xs font-bold text-slate-700">カタログテキスト</label>
+                <textarea id="paste-catalog-text" rows="5" placeholder="例：&#10;光電式スポット型感知器2種 FDK246 標準価格 12,500円&#10;差動式スポット型感知器2種 FDP221 標準価格 8,200円" class="w-full p-3.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500"></textarea>
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
+              <div>
+                <input type="file" id="catalog-csv-input" accept=".csv,.xlsx,.xls" class="hidden" onchange="importCatalogSpreadsheet(event)">
+                <button type="button" onclick="document.getElementById('catalog-csv-input').click()" class="min-h-[44px] w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs sm:text-sm font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-file-csv text-emerald-600"></i>
+                  <span>Excel/CSV価格表から取込</span>
+                </button>
+              </div>
+              <button type="button" onclick="extractFromPastedCatalogText()" class="min-h-[44px] w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>AIで解析してマスタ登録</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- フッター -->
+      <div class="bg-slate-50 px-4 sm:px-5 py-3 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+        <p class="text-xs text-slate-500 flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved text-amber-600 flex-shrink-0"></i>
+          <span>登録データは「防災ネット / 見積書」ストレージに自動保存されます</span>
+        </p>
+        <button type="button" onclick="closeCatalogModal()" class="min-h-[44px] px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-300 rounded-xl transition">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- メイン2ペインワークスペース（左：入力＆フォーマット / 右：A4プレビュー） -->
+  <!-- ===================================================================== -->
+  <main class="max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-6 flex-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- 左ペイン：ステップ別入力パネル（5カラム相当） -->
+      <section class="lg:col-span-5 space-y-5">
+
+        <!-- ステップ1：フォーマット選択・挿入 -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">フォーマット選択・挿入</h2>
+            </div>
+            <span id="current-mode-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200">
+              標準書式
+            </span>
+          </div>
+
+          <!-- 3モード切替ボタン -->
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="btn-mode-standard" onclick="switchMode('standard')" class="min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold border-2 border-brand-600 bg-brand-50 text-brand-800 transition flex flex-col items-center justify-center gap-0.5">
+              <i class="fa-regular fa-file-lines text-sm"></i>
+              <span>標準書式</span>
+            </button>
+            <button type="button" id="btn-mode-excel" onclick="triggerExcelUpload()" class="min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 transition flex flex-col items-center justify-center gap-0.5">
+              <i class="fa-regular fa-file-excel text-emerald-600 text-sm"></i>
+              <span>Excel挿入</span>
+            </button>
+            <button type="button" id="btn-mode-pdf" onclick="triggerPdfUpload()" class="min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:border-rose-300 text-slate-700 transition flex flex-col items-center justify-center gap-0.5">
+              <i class="fa-regular fa-file-pdf text-rose-600 text-sm"></i>
+              <span>PDF挿入</span>
+            </button>
+          </div>
+
+          <!-- 非表示ファイルインプット -->
+          <input type="file" id="excel-file-input" accept=".xlsx,.xls" class="hidden" onchange="handleExcelFileSelect(event)">
+          <input type="file" id="pdf-file-input" accept=".pdf,application/pdf" class="hidden" onchange="handlePdfFileSelect(event)">
+
+          <!-- ドロップゾーン -->
+          <div id="dropzone" class="border-2 border-dashed border-slate-300 hover:border-brand-400 bg-slate-50/70 rounded-xl p-4 text-center space-y-1.5 transition cursor-pointer" onclick="triggerExcelUpload()">
+            <p class="text-xs font-bold text-slate-700">Excel（.xlsx/.xls）または PDF（.pdf）をドラッグ＆ドロップ</p>
+            <p class="text-[11px] text-slate-500">タップしてファイルを選択することもできます</p>
+          </div>
+
+          <!-- Excel設定パネル（Excelモード時に表示） -->
+          <div id="excel-settings-panel" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-emerald-900 truncate" id="excel-filename-label">Excelファイル</span>
+              <span id="excel-placeholder-status" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200 flex-shrink-0">解析済</span>
+            </div>
+
+            <div class="space-y-1">
+              <label for="excel-sheet-select" class="block text-xs font-bold text-slate-700">対象シート</label>
+              <select id="excel-sheet-select" onchange="onExcelSheetChange(this.value)" class="w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl"></select>
+            </div>
+
+            <!-- プレースホルダーが無い場合の手動セル指定 -->
+            <div id="excel-manual-mapping" class="space-y-2.5 pt-2 border-t border-emerald-200/80">
+              <p class="text-[11px] font-bold text-emerald-900">セル座標指定（例: B3, D12）</p>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="space-y-1">
+                  <label for="map-excel-client" class="block text-[11px] font-semibold text-slate-600">送付先セル</label>
+                  <input type="text" id="map-excel-client" oninput="renderPreview()" placeholder="例: B4" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-title" class="block text-[11px] font-semibold text-slate-600">見積名称セル</label>
+                  <input type="text" id="map-excel-title" oninput="renderPreview()" placeholder="例: B7" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-date" class="block text-[11px] font-semibold text-slate-600">作成日セル</label>
+                  <input type="text" id="map-excel-date" oninput="renderPreview()" placeholder="例: G3" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-start-row" class="block text-[11px] font-semibold text-slate-600">明細開始行番号</label>
+                  <input type="number" id="map-excel-start-row" min="1" value="12" oninput="renderPreview()" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-col-name" class="block text-[11px] font-semibold text-slate-600">品目列</label>
+                  <input type="text" id="map-excel-col-name" value="B" oninput="renderPreview()" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono uppercase">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-col-qty" class="block text-[11px] font-semibold text-slate-600">個数列</label>
+                  <input type="text" id="map-excel-col-qty" value="E" oninput="renderPreview()" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono uppercase">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-col-price" class="block text-[11px] font-semibold text-slate-600">単価列</label>
+                  <input type="text" id="map-excel-col-price" value="F" oninput="renderPreview()" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono uppercase">
+                </div>
+                <div class="space-y-1">
+                  <label for="map-excel-col-amount" class="block text-[11px] font-semibold text-slate-600">金額列</label>
+                  <input type="text" id="map-excel-col-amount" value="G" oninput="renderPreview()" class="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono uppercase">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PDFドラッグ配置調整パネル（PDFモード時に表示） -->
+          <div id="pdf-settings-panel" class="hidden bg-rose-50/60 border border-rose-200 rounded-xl p-3.5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-rose-900 truncate" id="pdf-filename-label">PDFフォーマット</span>
+              <button type="button" onclick="resetPdfPositions()" class="px-2.5 py-1 bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold transition">
+                配置リセット
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">
+              右側プレビュー上の各項目をドラッグして流し込み位置を調整できます。
+            </p>
+            <div class="space-y-1">
+              <label for="pdf-font-size-slider" class="block text-xs font-bold text-slate-700">
+                流し込み文字サイズ：<span id="pdf-font-size-value" class="font-mono text-rose-700">14</span>px
+              </label>
+              <input type="range" id="pdf-font-size-slider" min="10" max="26" value="14" oninput="updatePdfFontSize(this.value)" class="w-full accent-rose-600">
+            </div>
+          </div>
+
+          <!-- 「防災ネット / 見積書」クイック保存バー -->
+          <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-500 flex items-center gap-1">
+              <i class="fa-regular fa-folder text-indigo-500"></i>
+              <span>保存先: <strong class="text-slate-700">防災ネット / 見積書</strong></span>
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="openTemplateManagerModal('save')" class="min-h-[38px] px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition">
+                この書式を保存
+              </button>
+              <button type="button" onclick="openTemplateManagerModal('list')" class="min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">
+                呼び出し
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ステップ2：見積基本情報入力 -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-3.5">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">見積基本情報</h2>
+          </div>
+
+          <div class="space-y-3">
+            <div class="space-y-1">
+              <label for="input-client" class="block text-xs font-bold text-slate-700">送付先名称 <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-client" oninput="renderPreview()" placeholder="例: 尼崎市役所 防災危機管理課 御中" class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+            </div>
+
+            <div class="space-y-1">
+              <label for="input-title" class="block text-xs font-bold text-slate-700">見積名称 <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-title" oninput="renderPreview()" placeholder="例: 避難所非常用防災資機材 納入見積" class="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="input-date" class="block text-xs font-bold text-slate-700">作成日 <span class="text-rose-500">*</span></label>
+                <input type="date" id="input-date" oninput="renderPreview()" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+
+              <div class="space-y-1">
+                <label for="input-quote-no" class="block text-xs font-bold text-slate-700">見積番号</label>
+                <input type="text" id="input-quote-no" value="Q-2026-001" oninput="renderPreview()" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl font-mono focus:outline-none focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="input-tax-rate" class="block text-xs font-bold text-slate-700">消費税率</label>
+                <select id="input-tax-rate" onchange="renderPreview()" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+                  <option value="0.10" selected>10%（標準税率）</option>
+                  <option value="0.08">8%（軽減税率）</option>
+                  <option value="0">0%（非課税・免税）</option>
+                </select>
+              </div>
+
+              <div class="space-y-1">
+                <label for="input-sender-name" class="block text-xs font-bold text-slate-700">自社名・発行元</label>
+                <input type="text" id="input-sender-name" value="防災ネット株式会社" oninput="renderPreview()" class="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label for="input-sender-info" class="block text-xs font-bold text-slate-700">発行元住所・連絡先</label>
+              <input type="text" id="input-sender-info" value="〒660-0000 兵庫県尼崎市〇〇町1-2-3 TEL: 06-0000-0000" oninput="renderPreview()" class="w-full min-h-[44px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+            </div>
+
+            <div class="space-y-1">
+              <label for="input-notes" class="block text-xs font-bold text-slate-700">備考・取引条件</label>
+              <textarea id="input-notes" rows="2" oninput="renderPreview()" placeholder="例: 見積有効期限：発行日より30日間 / 納入場所：指定施設" class="w-full p-3 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- ステップ3：見積明細リスト（メーカー＆品目から自動金額算出・複数入力可） -->
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">見積明細リスト</h2>
+            </div>
+            <span id="item-count-badge" class="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">3件</span>
+          </div>
+
+          <!-- カタログ掛け率＆AI自動単価取得コントロール -->
+          <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <label for="input-discount-rate" class="text-xs font-bold text-amber-950 whitespace-nowrap">カタログ掛け率:</label>
+                <input type="number" id="input-discount-rate" value="100" min="1" max="200" step="1" class="w-20 min-h-[38px] px-2.5 py-1 text-xs text-right font-mono bg-white border border-amber-300 rounded-lg">
+                <span class="text-xs font-bold text-amber-950">%</span>
+                <button type="button" onclick="reapplyCatalogPricesToAll()" class="min-h-[38px] px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition whitespace-nowrap">
+                  マスタ再反映
+                </button>
+              </div>
+              <button type="button" onclick="aiLookupAllItems()" class="min-h-[38px] px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>全明細AI単価取得</span>
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-xs text-slate-700 pt-2 border-t border-amber-200/70">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none min-h-[32px]">
+                <input type="checkbox" id="chk-show-maker-in-quote" checked onchange="renderPreview()" class="w-4 h-4 rounded text-brand-600">
+                <span>明細にメーカー名を表示</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none min-h-[32px]">
+                <input type="checkbox" id="chk-show-catalog-url-notes" onchange="renderPreview()" class="w-4 h-4 rounded text-brand-600">
+                <span>参照カタログURLを備考へ記載</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 明細行コンテナ -->
+          <div id="items-container" class="space-y-3">
+            <!-- JSで描画 -->
+          </div>
+
+          <button type="button" onclick="addItemRow()" class="min-h-[44px] w-full py-2.5 px-4 border-2 border-dashed border-brand-300 hover:border-brand-500 bg-brand-50/50 hover:bg-brand-50 text-brand-700 font-bold text-xs sm:text-sm rounded-xl transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-plus"></i>
+            <span>明細行を追加する</span>
+          </button>
+
+          <!-- 金額サマリー -->
+          <div class="bg-slate-900 text-white rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between text-xs text-slate-300">
+              <span>小計（税抜）</span>
+              <span id="summary-subtotal" class="font-mono text-sm font-bold text-white">¥0</span>
+            </div>
+            <div class="flex items-center justify-between text-xs text-slate-300">
+              <span id="summary-tax-label">消費税 (10%)</span>
+              <span id="summary-tax" class="font-mono text-sm font-bold text-white">¥0</span>
+            </div>
+            <div class="pt-2 border-t border-slate-700 flex items-center justify-between">
+              <span class="text-xs sm:text-sm font-bold text-amber-300">税込合計金額</span>
+              <span id="summary-total" class="font-mono text-lg sm:text-xl font-bold text-white">¥0</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- 右ペイン：リアルタイムA4プレビュー＆PDF出力（7カラム相当） -->
+      <section class="lg:col-span-7 bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+        <!-- プレビュー操作バー -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">4</span>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900">見積書プレビュー &amp; PDF出力</h2>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- ズームコントロール -->
+            <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+              <button type="button" onclick="adjustZoom(-0.1)" class="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-700 hover:bg-white rounded-lg transition" title="縮小">
+                <i class="fa-solid fa-minus text-xs"></i>
+              </button>
+              <span id="zoom-label" class="px-2 text-xs font-mono font-bold text-slate-700">85%</span>
+              <button type="button" onclick="adjustZoom(0.1)" class="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-700 hover:bg-white rounded-lg transition" title="拡大">
+                <i class="fa-solid fa-plus text-xs"></i>
+              </button>
+              <button type="button" onclick="fitZoomToContainer()" class="min-h-[36px] px-2.5 text-xs font-bold text-slate-600 hover:bg-white rounded-lg transition">
+                幅合わせ
+              </button>
+            </div>
+
+            <!-- PDF出力ボタン -->
+            <button type="button" onclick="exportToPdf()" class="min-h-[44px] flex-1 sm:flex-initial px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-file-pdf"></i>
+              <span>PDFとして出力</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- プレビューキャンバス枠（横スクロール対応でスマホでも枠外へはみ出さない） -->
+        <div id="preview-scroll-wrapper" class="bg-slate-200/80 rounded-xl p-3 sm:p-6 overflow-auto flex justify-start min-h-[480px]">
+          <div id="preview-scaler" class="origin-top-left transition-transform duration-150">
+            <div id="quote-sheet" class="a4-sheet">
+              <!-- JSで標準書式 / Excel流し込み / PDFドラッグ流し込みを描画 -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. グローバル状態管理
+    // =========================================================================
+    const CATALOG_META_ID = '__bousainet_catalog_store__';
+
+    const state = {
+      mode: 'standard', // 'standard' | 'excel' | 'pdf'
+      zoom: 0.85,
+      items: [
+        { id: 1, maker: '能美防災', name: '光電式スポット型感知器2種 FDK246', qty: 10, price: 12500, catalogUrl: '' },
+        { id: 2, maker: 'パナソニック', name: '住宅用火災警報器 煙当番薄型 SHK48455', qty: 5, price: 6800, catalogUrl: '' },
+        { id: 3, maker: 'モリタ宮田工業', name: '粉末(ABC)蓄圧式消火器10型 MEA10Z', qty: 4, price: 14500, catalogUrl: '' }
+      ],
+      // カタログURL & 単価マスタ
+      catalogUrls: [],
+      catalogMaster: [],
+      // Excel関連状態
+      excelWorkbook: null,
+      excelFileName: '',
+      excelSheetNames: [],
+      selectedSheet: '',
+      hasExcelPlaceholders: false,
+      // PDF関連状態
+      pdfFileName: '',
+      pdfDataUrl: null,
+      pdfPageImageUrl: null,
+      pdfFontSize: 14,
+      selectedPdfField: 'client',
+      pdfPositions: {
+        client: { x: 56, y: 110, width: 340 },
+        title: { x: 56, y: 180, width: 420 },
+        date: { x: 540, y: 76, width: 190 },
+        table: { x: 56, y: 250, width: 680 }
+      },
+      // 「防災ネット / 見積書」保存済みテンプレート
+      savedTemplates: [],
+      activeTemplateId: null
+    };
+
+    // PDF.js ワーカー設定
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // =========================================================================
+    // 2. 初期化処理
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      const today = new Date().toISOString().split('T')[0];
+      const dateInput = document.getElementById('input-date');
+      if (dateInput && !dateInput.value) {
+        dateInput.value = today;
+      }
+
+      setupDropzone();
+      await refreshSavedTemplatesFromDB();
+      await loadCatalogDataFromDB();
+
+      renderItemRows();
+      renderPreview();
+      fitZoomToContainer();
+    });
+
+    window.addEventListener('resize', () => {
+      fitZoomToContainer();
+    });
+
+    // =========================================================================
+    // 3. ユーティリティ（UI通知・ローディング・数値整形・HTMLエスケープ）
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const colorMap = {
+        success: 'bg-emerald-700 text-white border-emerald-800',
+        error: 'bg-rose-700 text-white border-rose-800',
+        info: 'bg-slate-800 text-white border-slate-900'
+      };
+      const iconMap = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        info: 'fa-circle-info'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2.5 transition-all duration-200 ${colorMap[type] || colorMap.info}`;
+      toast.innerHTML = `<i class="fa-solid ${iconMap[type] || iconMap.info} text-sm flex-shrink-0"></i><span>${escapeHtml(message)}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 220);
+      }, 3200);
+    }
+
+    function setLoading(isLoading, text = '処理を実行中...') {
+      const overlay = document.getElementById('loading-overlay');
+      const msgEl = document.getElementById('loading-message');
+      if (!overlay) return;
+      if (msgEl) msgEl.textContent = text;
+      if (isLoading) {
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      } else {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }
+    }
+
+    function formatCurrency(num) {
+      const n = Number(num) || 0;
+      return n.toLocaleString('ja-JP');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDateJp(dateStr) {
+      if (!dateStr) return '';
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      return `${parts[0]}年${Number(parts[1])}月${Number(parts[2])}日`;
+    }
+
+    // =========================================================================
+    // 4. 見積データの集計取得
+    // =========================================================================
+    function getQuoteData() {
+      const client = (document.getElementById('input-client')?.value || '').trim();
+      const title = (document.getElementById('input-title')?.value || '').trim();
+      const dateRaw = document.getElementById('input-date')?.value || '';
+      const dateFormatted = formatDateJp(dateRaw);
+      const quoteNo = (document.getElementById('input-quote-no')?.value || '').trim();
+      const taxRate = parseFloat(document.getElementById('input-tax-rate')?.value || '0.10') || 0;
+      const senderName = (document.getElementById('input-sender-name')?.value || '').trim();
+      const senderInfo = (document.getElementById('input-sender-info')?.value || '').trim();
+      const rawNotes = (document.getElementById('input-notes')?.value || '').trim();
+      const showMakerInQuote = document.getElementById('chk-show-maker-in-quote')?.checked ?? true;
+      const showCatalogUrlNotes = document.getElementById('chk-show-catalog-url-notes')?.checked ?? false;
+
+      let subtotal = 0;
+      const computedItems = state.items.map(item => {
+        const qty = Number(item.qty) || 0;
+        const price = Number(item.price) || 0;
+        const amount = qty * price;
+        subtotal += amount;
+        return {
+          ...item,
+          maker: (item.maker || '').trim(),
+          catalogUrl: (item.catalogUrl || '').trim(),
+          qty,
+          price,
+          amount
+        };
+      });
+
+      let notes = rawNotes;
+      if (showCatalogUrlNotes) {
+        const urls = Array.from(new Set(
+          computedItems
+            .map(i => i.catalogUrl ? `${i.maker ? '[' + i.maker + '] ' : ''}${i.catalogUrl}` : '')
+            .filter(Boolean)
+        ));
+        if (urls.length > 0) {
+          notes = `${rawNotes ? rawNotes + '\n' : ''}【参照カタログURL】\n${urls.join('\n')}`;
+        }
+      }
+
+      const tax = Math.floor(subtotal * taxRate);
+      const total = subtotal + tax;
+
+      const subEl = document.getElementById('summary-subtotal');
+      const taxLabelEl = document.getElementById('summary-tax-label');
+      const taxEl = document.getElementById('summary-tax');
+      const totalEl = document.getElementById('summary-total');
+
+      if (subEl) subEl.textContent = `¥${formatCurrency(subtotal)}`;
+      if (taxLabelEl) taxLabelEl.textContent = `消費税 (${Math.round(taxRate * 100)}%)`;
+      if (taxEl) taxEl.textContent = `¥${formatCurrency(tax)}`;
+      if (totalEl) totalEl.textContent = `¥${formatCurrency(total)}`;
+
+      return {
+        client,
+        title,
+        dateRaw,
+        dateFormatted,
+        quoteNo,
+        taxRate,
+        subtotal,
+        tax,
+        total,
+        senderName,
+        senderInfo,
+        notes,
+        rawNotes,
+        showMakerInQuote,
+        items: computedItems
+      };
+    }
+
+    // =========================================================================
+    // 5. 明細行の操作＆カタログマスタからの自動単価算出
+    // =========================================================================
+    function renderItemRows() {
+      const container = document.getElementById('items-container');
+      const badge = document.getElementById('item-count-badge');
+      if (badge) badge.textContent = `${state.items.length}件`;
+      if (!container) return;
+
+      const allMakers = Array.from(new Set([
+        'パナソニック', '能美防災', 'ホーチキ', 'ニッタン', 'ヤマトプロテック', 'モリタ宮田工業', '初田製作所', 'アイホン',
+        ...state.catalogUrls.map(c => c.maker),
+        ...state.catalogMaster.map(m => m.maker)
+      ].filter(Boolean)));
+
+      const makerOptionsHtml = allMakers.map(m => `<option value="${escapeHtml(m)}"></option>`).join('');
+      const masterItemOptionsHtml = state.catalogMaster.map(m =>
+        `<option value="${escapeHtml(m.name)}">${escapeHtml(m.maker)} | ¥${formatCurrency(m.listPrice)}</option>`
+      ).join('');
+
+      container.innerHTML = `
+        <datalist id="row-maker-list">${makerOptionsHtml}</datalist>
+        <datalist id="row-master-items-list">${masterItemOptionsHtml}</datalist>
+      ` + state.items.map((item, idx) => {
+        const amount = (Number(item.qty) || 0) * (Number(item.price) || 0);
+        const hasUrl = Boolean(item.catalogUrl);
+
+        return `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs font-bold text-slate-600">No.${idx + 1}</span>
+                <span id="row-match-badge-${idx}" class="text-[10px] font-bold px-2 py-0.5 rounded hidden truncate"></span>
+              </div>
+              <div class="flex items-center gap-1 flex-shrink-0">
+                <button type="button" onclick="aiLookupSingleItem(${idx})" class="min-h-[34px] px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[11px] font-bold transition flex items-center gap-1">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i>
+                  <span>AI単価算出</span>
+                </button>
+                <button type="button" onclick="moveItemRow(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="min-w-[34px] min-h-[34px] text-slate-500 hover:text-slate-800 disabled:opacity-30 rounded-lg flex items-center justify-center" title="上へ移動">
+                  <i class="fa-solid fa-arrow-up text-xs"></i>
+                </button>
+                <button type="button" onclick="moveItemRow(${idx}, 1)" ${idx === state.items.length - 1 ? 'disabled' : ''} class="min-w-[34px] min-h-[34px] text-slate-500 hover:text-slate-800 disabled:opacity-30 rounded-lg flex items-center justify-center" title="下へ移動">
+                  <i class="fa-solid fa-arrow-down text-xs"></i>
+                </button>
+                <button type="button" onclick="removeItemRow(${idx})" class="min-w-[34px] min-h-[34px] text-slate-400 hover:text-rose-600 rounded-lg flex items-center justify-center" title="削除">
+                  <i class="fa-solid fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-5 space-y-1">
+                <label class="block text-[11px] font-bold text-slate-600">メーカー</label>
+                <input type="text" list="row-maker-list" value="${escapeHtml(item.maker || '')}" placeholder="例: 能美防災"
+                  oninput="updateItemField(${idx}, 'maker', this.value)"
+                  class="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+
+              <div class="sm:col-span-7 space-y-1">
+                <div class="flex items-center justify-between gap-1">
+                  <label class="block text-[11px] font-bold text-slate-600">カタログURL（任意）</label>
+                  ${hasUrl ? `<a href="${escapeHtml(item.catalogUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-brand-600 hover:underline">開く</a>` : ''}
+                </div>
+                <input type="url" value="${escapeHtml(item.catalogUrl || '')}" placeholder="https://..."
+                  oninput="updateItemField(${idx}, 'catalogUrl', this.value)"
+                  class="w-full min-h-[40px] px-3 py-1.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label class="block text-[11px] font-bold text-slate-600">品目・型番</label>
+              <input type="text" list="row-master-items-list" value="${escapeHtml(item.name)}" placeholder="品目名または型番を入力（例: FDK246）"
+                oninput="updateItemField(${idx}, 'name', this.value)"
+                class="w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 items-end">
+              <div class="space-y-1">
+                <label class="block text-[11px] font-bold text-slate-600">個数</label>
+                <input type="number" min="0" step="any" value="${item.qty}"
+                  oninput="updateItemField(${idx}, 'qty', this.value)"
+                  class="w-full min-h-[40px] px-2.5 py-1.5 text-xs sm:text-sm text-right font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+              <div class="space-y-1">
+                <label class="block text-[11px] font-bold text-slate-600">単価 (円)</label>
+                <input type="number" id="row-price-input-${idx}" min="0" step="any" value="${item.price}"
+                  oninput="updateItemField(${idx}, 'price', this.value)"
+                  class="w-full min-h-[40px] px-2.5 py-1.5 text-xs sm:text-sm text-right font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500">
+              </div>
+              <div class="text-right pb-1.5">
+                <span class="block text-[11px] font-bold text-slate-500">金額</span>
+                <span id="row-amount-${idx}" class="text-xs sm:text-sm font-mono font-bold text-slate-900">¥${formatCurrency(amount)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateItemField(index, field, value) {
+      const item = state.items[index];
+      if (!item) return;
+
+      if (field === 'name' || field === 'maker' || field === 'catalogUrl') {
+        item[field] = value;
+
+        if (field === 'maker' && value.trim() && !item.catalogUrl) {
+          const foundUrl = state.catalogUrls.find(c =>
+            c.maker && (
+              value.trim().toLowerCase().includes(c.maker.toLowerCase()) ||
+              c.maker.toLowerCase().includes(value.trim().toLowerCase())
+            )
+          );
+          if (foundUrl) {
+            item.catalogUrl = foundUrl.url;
+          }
+        }
+
+        if ((field === 'name' || field === 'maker') && item.name.trim().length >= 2) {
+          const matched = findBestMasterMatch(item.maker, item.name);
+          const badgeEl = document.getElementById(`row-match-badge-${index}`);
+          if (matched) {
+            const rate = (parseFloat(document.getElementById('input-discount-rate')?.value) || 100) / 100;
+            const calcPrice = Math.round(matched.listPrice * rate);
+            item.price = calcPrice;
+            if (!item.maker && matched.maker) item.maker = matched.maker;
+            if (matched.catalogUrl) item.catalogUrl = matched.catalogUrl;
+
+            const priceInput = document.getElementById(`row-price-input-${index}`);
+            if (priceInput) priceInput.value = calcPrice;
+
+            if (badgeEl) {
+              badgeEl.textContent = `マスタ自動反映 (定価¥${formatCurrency(matched.listPrice)})`;
+              badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 truncate';
+            }
+          } else if (badgeEl) {
+            badgeEl.classList.add('hidden');
+          }
+        }
+      } else {
+        item[field] = value === '' ? 0 : parseFloat(value);
+      }
+
+      const amount = (Number(item.qty) || 0) * (Number(item.price) || 0);
+      const amountEl = document.getElementById(`row-amount-${index}`);
+      if (amountEl) amountEl.textContent = `¥${formatCurrency(amount)}`;
+      renderPreview();
+    }
+
+    function findBestMasterMatch(makerInput, nameInput) {
+      if (!state.catalogMaster || state.catalogMaster.length === 0) return null;
+      const mNorm = (makerInput || '').trim().toLowerCase();
+      const nNorm = (nameInput || '').trim().toLowerCase();
+      if (!nNorm) return null;
+
+      let hit = state.catalogMaster.find(entry => {
+        const em = (entry.maker || '').toLowerCase();
+        const en = (entry.name || '').toLowerCase();
+        const makerOk = !mNorm || em.includes(mNorm) || mNorm.includes(em);
+        return makerOk && en === nNorm;
+      });
+      if (hit) return hit;
+
+      hit = state.catalogMaster.find(entry => {
+        const em = (entry.maker || '').toLowerCase();
+        const en = (entry.name || '').toLowerCase();
+        const makerOk = !mNorm || em.includes(mNorm) || mNorm.includes(em);
+        return makerOk && (en.includes(nNorm) || nNorm.includes(en));
+      });
+      return hit || null;
+    }
+
+    function reapplyCatalogPricesToAll() {
+      const rate = (parseFloat(document.getElementById('input-discount-rate')?.value) || 100) / 100;
+      let updatedCount = 0;
+      state.items.forEach(item => {
+        const matched = findBestMasterMatch(item.maker, item.name);
+        if (matched) {
+          item.price = Math.round(matched.listPrice * rate);
+          if (matched.catalogUrl && !item.catalogUrl) item.catalogUrl = matched.catalogUrl;
+          updatedCount++;
+        }
+      });
+      renderItemRows();
+      renderPreview();
+      if (updatedCount > 0) {
+        showToast(`${updatedCount}件の明細にマスタ単価（掛け率${Math.round(rate * 100)}%）を反映しました`, 'success');
+      } else {
+        showToast('マスタに一致する品目がありませんでした。「AI単価算出」をお試しください', 'info');
+      }
+    }
+
+    function addItemRow() {
+      state.items.push({ id: Date.now(), maker: '', name: '', qty: 1, price: 0, catalogUrl: '' });
+      renderItemRows();
+      renderPreview();
+    }
+
+    function removeItemRow(index) {
+      if (state.items.length <= 1) {
+        showToast('明細行は最低1行必要です', 'error');
+        return;
+      }
+      state.items.splice(index, 1);
+      renderItemRows();
+      renderPreview();
+    }
+
+    function moveItemRow(index, delta) {
+      const target = index + delta;
+      if (target < 0 || target >= state.items.length) return;
+      const temp = state.items[index];
+      state.items[index] = state.items[target];
+      state.items[target] = temp;
+      renderItemRows();
+      renderPreview();
+    }
+
+    // =========================================================================
+    // 6. モード切替・ファイルドロップ・Excel/PDFフォーマット読み込み
+    // =========================================================================
+    function switchMode(mode) {
+      state.mode = mode;
+
+      const btnStd = document.getElementById('btn-mode-standard');
+      const btnExcel = document.getElementById('btn-mode-excel');
+      const btnPdf = document.getElementById('btn-mode-pdf');
+      const badge = document.getElementById('current-mode-badge');
+      const excelPanel = document.getElementById('excel-settings-panel');
+      const pdfPanel = document.getElementById('pdf-settings-panel');
+
+      const activeClasses = 'min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold border-2 border-brand-600 bg-brand-50 text-brand-800 transition flex flex-col items-center justify-center gap-0.5';
+      const inactiveClasses = 'min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition flex flex-col items-center justify-center gap-0.5';
+
+      btnStd.className = mode === 'standard' ? activeClasses : inactiveClasses;
+      btnExcel.className = mode === 'excel' ? activeClasses : inactiveClasses;
+      btnPdf.className = mode === 'pdf' ? activeClasses : inactiveClasses;
+
+      excelPanel.classList.toggle('hidden', mode !== 'excel');
+      pdfPanel.classList.toggle('hidden', mode !== 'pdf');
+
+      if (badge) {
+        if (mode === 'standard') {
+          badge.textContent = '標準書式';
+          badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200';
+        } else if (mode === 'excel') {
+          badge.textContent = 'Excel自動流し込み';
+          badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200';
+        } else {
+          badge.textContent = 'PDFフォーマット配置';
+          badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200';
+        }
+      }
+
+      renderPreview();
+    }
+
+    function triggerExcelUpload() {
+      document.getElementById('excel-file-input')?.click();
+    }
+
+    function triggerPdfUpload() {
+      document.getElementById('pdf-file-input')?.click();
+    }
+
+    function setupDropzone() {
+      const dz = document.getElementById('dropzone');
+      if (!dz) return;
+
+      ['dragenter', 'dragover'].forEach(evtName => {
+        dz.addEventListener(evtName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.add('border-brand-500', 'bg-brand-50');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evtName => {
+        dz.addEventListener(evtName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.remove('border-brand-500', 'bg-brand-50');
+        });
+      });
+
+      dz.addEventListener('drop', async e => {
+        e.stopPropagation();
+        const file = e.dataTransfer?.files?.[0];
+        if (!file) return;
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+          await loadExcelFromFile(file);
+        } else if (lower.endsWith('.pdf')) {
+          await loadPdfFromFile(file);
+        } else {
+          showToast('対応形式は .xlsx / .xls / .pdf です', 'error');
+        }
+      });
+    }
+
+    async function handleExcelFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      await loadExcelFromFile(file);
+      event.target.value = '';
+    }
+
+    async function loadExcelFromFile(file) {
+      try {
+        setLoading(true, 'Excelフォーマットを解析中...');
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        state.excelWorkbook = wb;
+        state.excelFileName = file.name;
+        state.excelSheetNames = wb.SheetNames || [];
+        state.selectedSheet = state.excelSheetNames[0] || '';
+
+        const sel = document.getElementById('excel-sheet-select');
+        sel.innerHTML = state.excelSheetNames.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+        document.getElementById('excel-filename-label').textContent = file.name;
+
+        detectExcelPlaceholders();
+        switchMode('excel');
+        showToast(`Excel「${file.name}」を読み込みました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Excelファイルの読み込みに失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function onExcelSheetChange(sheetName) {
+      state.selectedSheet = sheetName;
+      detectExcelPlaceholders();
+      renderPreview();
+    }
+
+    function detectExcelPlaceholders() {
+      const ws = state.excelWorkbook?.Sheets?.[state.selectedSheet];
+      let found = false;
+      if (ws) {
+        Object.keys(ws).forEach(addr => {
+          if (addr.startsWith('!')) return;
+          const val = String(ws[addr]?.v ?? '');
+          if (/\{\{.+\}\}/.test(val)) {
+            found = true;
+          }
+        });
+      }
+      state.hasExcelPlaceholders = found;
+      const statusBadge = document.getElementById('excel-placeholder-status');
+      if (statusBadge) {
+        statusBadge.textContent = found ? 'プレースホルダー検出済' : 'セル座標マッピング';
+      }
+    }
+
+    async function handlePdfFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      await loadPdfFromFile(file);
+      event.target.value = '';
+    }
+
+    async function loadPdfFromFile(file) {
+      try {
+        setLoading(true, 'PDFフォーマットを描画中...');
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        const base64 = dataUrl.split(',')[1];
+        const raw = atob(base64);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+
+        const pdfDoc = await window.pdfjsLib.getDocument({ data: bytes }).promise;
+        const page = await pdfDoc.getPage(1);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        state.pdfFileName = file.name;
+        state.pdfDataUrl = dataUrl;
+        state.pdfPageImageUrl = canvas.toDataURL('image/png');
+        document.getElementById('pdf-filename-label').textContent = file.name;
+
+        switchMode('pdf');
+        showToast(`PDF「${file.name}」を読み込みました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('PDFファイルの読み込みに失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function downloadSampleExcelTemplate() {
+      const rows = [
+        ['見積書', '', '', '', '', '', ''],
+        ['', '', '', '', '', '', '作成日: {{作成日}}'],
+        ['送付先: {{送付先名称}}', '', '', '', '', '', '見積番号: {{見積番号}}'],
+        ['見積名称: {{見積名称}}', '', '', '', '', '', ''],
+        ['', '', '', '', '', '', ''],
+        ['No.', '品目', '', '', '個数', '単価', '金額'],
+        ['{{No}}', '{{品目}}', '', '', '{{個数}}', '{{単価}}', '{{金額}}'],
+        ['', '', '', '', '', '', ''],
+        ['', '', '', '', '小計', '', '{{小計}}'],
+        ['', '', '', '', '消費税', '', '{{消費税}}'],
+        ['', '', '', '', '合計', '', '{{合計}}']
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '見積書');
+      XLSX.writeFile(wb, '見積書テンプレート見本.xlsx');
+      showToast('見本Excelテンプレートをダウンロードしました', 'success');
+    }
+
+    // =========================================================================
+    // 7. プレビュー描画（標準 / Excel / PDFドラッグ配置）
+    // =========================================================================
+    function renderPreview() {
+      const sheet = document.getElementById('quote-sheet');
+      if (!sheet) return;
+      const data = getQuoteData();
+
+      if (state.mode === 'standard') {
+        renderStandardSheet(sheet, data);
+      } else if (state.mode === 'excel') {
+        renderExcelSheet(sheet, data);
+      } else if (state.mode === 'pdf') {
+        renderPdfSheet(sheet, data);
+      }
+    }
+
+    function renderStandardSheet(container, data) {
+      const itemsHtml = data.items.map((item, idx) => {
+        const makerTag = (data.showMakerInQuote && item.maker)
+          ? `<span class="inline-block text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded mr-1.5">${escapeHtml(item.maker)}</span>`
+          : '';
+        return `
+          <tr class="border-b border-slate-200 ${idx % 2 === 1 ? 'bg-slate-50/60' : 'bg-white'}">
+            <td class="py-2.5 px-3 text-center text-xs text-slate-500">${idx + 1}</td>
+            <td class="py-2.5 px-3 text-xs font-medium text-slate-800">${makerTag}${escapeHtml(item.name) || '<span class="text-slate-300">（未入力）</span>'}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-xs text-slate-700">${formatCurrency(item.qty)}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-xs text-slate-700">¥${formatCurrency(item.price)}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-xs font-bold text-slate-900">¥${formatCurrency(item.amount)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="p-10 flex flex-col justify-between min-h-[1123px] text-slate-800">
+          <div class="space-y-7">
+            <div class="flex items-start justify-between border-b-2 border-slate-800 pb-4">
+              <div>
+                <h1 class="text-3xl font-bold tracking-widest text-slate-900">御 見 積 書</h1>
+                <p class="text-xs text-slate-500 mt-1">見積番号: ${escapeHtml(data.quoteNo || '-')}</p>
+              </div>
+              <div class="text-right text-xs space-y-1">
+                <p class="text-slate-600">発行日: <strong class="text-slate-900">${escapeHtml(data.dateFormatted || '-')}</strong></p>
+                <p class="text-base font-bold text-slate-900 mt-2">${escapeHtml(data.senderName)}</p>
+                <p class="text-slate-500 whitespace-pre-line">${escapeHtml(data.senderInfo)}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-12 gap-6 items-end">
+              <div class="col-span-7 space-y-2">
+                <div class="border-b-2 border-slate-800 pb-1.5">
+                  <span class="text-xl font-bold text-slate-900">${escapeHtml(data.client || '送付先名称未入力')}</span>
+                </div>
+                <p class="text-xs text-slate-600 pt-1">
+                  <span class="font-bold text-slate-800">件名：</span>
+                  <span class="text-sm font-bold text-slate-900">${escapeHtml(data.title || '見積名称未入力')}</span>
+                </p>
+              </div>
+
+              <div class="col-span-5 bg-slate-50 border border-slate-300 rounded-lg p-3.5 text-right">
+                <p class="text-[11px] font-bold text-slate-500">御見積合計金額（税込）</p>
+                <p class="text-2xl font-mono font-bold text-slate-900 mt-0.5">¥${formatCurrency(data.total)}</p>
+              </div>
+            </div>
+
+            <div class="border border-slate-300 rounded-lg overflow-hidden">
+              <table class="w-full border-collapse">
+                <thead>
+                  <tr class="bg-slate-800 text-white text-xs">
+                    <th class="py-2.5 px-3 text-center w-12">No.</th>
+                    <th class="py-2.5 px-3 text-left">品目・仕様</th>
+                    <th class="py-2.5 px-3 text-right w-20">個数</th>
+                    <th class="py-2.5 px-3 text-right w-28">単価</th>
+                    <th class="py-2.5 px-3 text-right w-32">金額</th>
+                  </tr>
+                </thead>
+                <tbody>${itemsHtml}</tbody>
+              </table>
+            </div>
+
+            <div class="flex justify-end">
+              <div class="w-72 border border-slate-300 rounded-lg overflow-hidden text-xs">
+                <div class="flex justify-between py-2 px-3 bg-slate-50 border-b border-slate-200">
+                  <span class="text-slate-600">小計</span>
+                  <span class="font-mono font-bold">¥${formatCurrency(data.subtotal)}</span>
+                </div>
+                <div class="flex justify-between py-2 px-3 bg-white border-b border-slate-200">
+                  <span class="text-slate-600">消費税 (${Math.round(data.taxRate * 100)}%)</span>
+                  <span class="font-mono font-bold">¥${formatCurrency(data.tax)}</span>
+                </div>
+                <div class="flex justify-between py-2.5 px-3 bg-slate-800 text-white font-bold">
+                  <span>合計金額</span>
+                  <span class="font-mono text-sm">¥${formatCurrency(data.total)}</span>
+                </div>
+              </div>
+            </div>
+
+            ${data.notes ? `
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+                <p class="text-[11px] font-bold text-slate-600 mb-1">備考</p>
+                <p class="text-xs text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(data.notes)}</p>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="pt-6 border-t border-slate-200 text-[10px] text-slate-400 flex justify-between">
+            <span>防災ネット / 見積書システム</span>
+            <span>Page 1 / 1</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function replaceSingleCellPlaceholders(text, data, item, rowNo) {
+      let out = text
+        .replace(/\{\{送付先名称\}\}|\{\{送付先\}\}|\{\{宛先\}\}/g, data.client)
+        .replace(/\{\{見積名称\}\}|\{\{件名\}\}|\{\{タイトル\}\}/g, data.title)
+        .replace(/\{\{作成日\}\}|\{\{日付\}\}|\{\{発行日\}\}/g, data.dateFormatted)
+        .replace(/\{\{見積番号\}\}/g, data.quoteNo)
+        .replace(/\{\{小計\}\}/g, formatCurrency(data.subtotal))
+        .replace(/\{\{消費税\}\}/g, formatCurrency(data.tax))
+        .replace(/\{\{合計\}\}|\{\{合計金額\}\}/g, formatCurrency(data.total))
+        .replace(/\{\{自社名\}\}|\{\{発行元\}\}/g, data.senderName)
+        .replace(/\{\{備考\}\}/g, data.notes);
+
+      if (item) {
+        const displayName = (data.showMakerInQuote && item.maker) ? `【${item.maker}】${item.name}` : item.name;
+        out = out
+          .replace(/\{\{No\}\}|\{\{番号\}\}/gi, String(rowNo))
+          .replace(/\{\{メーカー\}\}/g, item.maker || '')
+          .replace(/\{\{カタログURL\}\}/g, item.catalogUrl || '')
+          .replace(/\{\{品目\}\}|\{\{商品名\}\}|\{\{項目\}\}/g, displayName)
+          .replace(/\{\{個数\}\}|\{\{数量\}\}/g, String(item.qty))
+          .replace(/\{\{単価\}\}/g, formatCurrency(item.price))
+          .replace(/\{\{金額\}\}/g, formatCurrency(item.amount));
+      }
+      return out;
+    }
+
+    function parseCellRef(ref) {
+      const m = String(ref || '').trim().toUpperCase().match(/^([A-Z]+)(\d+)$/);
+      if (!m) return null;
+      let col = 0;
+      for (let i = 0; i < m[1].length; i++) {
+        col = col * 26 + (m[1].charCodeAt(i) - 64);
+      }
+      return { row: parseInt(m[2], 10) - 1, col: col - 1 };
+    }
+
+    function colLetterToIndex(colStr) {
+      const s = String(colStr || '').trim().toUpperCase();
+      if (!/^[A-Z]+$/.test(s)) return -1;
+      let idx = 0;
+      for (let i = 0; i < s.length; i++) {
+        idx = idx * 26 + (s.charCodeAt(i) - 64);
+      }
+      return idx - 1;
+    }
+
+    function renderExcelSheet(container, data) {
+      const ws = state.excelWorkbook?.Sheets?.[state.selectedSheet];
+      if (!ws) {
+        container.innerHTML = `<div class="p-10 text-sm text-slate-500">Excelシートが選択されていません。</div>`;
+        return;
+      }
+
+      const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:G20');
+      const maxRow = Math.max(range.e.r, 15);
+      const maxCol = Math.max(range.e.c, 6);
+
+      // プレースホルダー行を検出
+      let templateRowIdx = -1;
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        for (let c = range.s.c; c <= range.e.c; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          const v = String(ws[addr]?.v ?? '');
+          if (/\{\{(品目|商品名|個数|単価|金額)\}\}/.test(v)) {
+            templateRowIdx = r;
+            break;
+          }
+        }
+        if (templateRowIdx !== -1) break;
+      }
+
+      // 手動セル座標マッピング
+      const manualClient = parseCellRef(document.getElementById('map-excel-client')?.value);
+      const manualTitle = parseCellRef(document.getElementById('map-excel-title')?.value);
+      const manualDate = parseCellRef(document.getElementById('map-excel-date')?.value);
+      const startRow = Math.max(1, parseInt(document.getElementById('map-excel-start-row')?.value || '12', 10)) - 1;
+      const colName = colLetterToIndex(document.getElementById('map-excel-col-name')?.value || 'B');
+      const colQty = colLetterToIndex(document.getElementById('map-excel-col-qty')?.value || 'E');
+      const colPrice = colLetterToIndex(document.getElementById('map-excel-col-price')?.value || 'F');
+      const colAmount = colLetterToIndex(document.getElementById('map-excel-col-amount')?.value || 'G');
+
+      let tableRowsHtml = '';
+
+      if (templateRowIdx !== -1) {
+        for (let r = range.s.r; r <= maxRow; r++) {
+          if (r === templateRowIdx) {
+            data.items.forEach((item, idx) => {
+              let tds = '';
+              for (let c = range.s.c; c <= maxCol; c++) {
+                const addr = XLSX.utils.encode_cell({ r, c });
+                const raw = String(ws[addr]?.v ?? '');
+                const text = replaceSingleCellPlaceholders(raw, data, item, idx + 1);
+                tds += `<td class="border border-slate-300 px-2 py-1.5 text-xs">${escapeHtml(text)}</td>`;
+              }
+              tableRowsHtml += `<tr>${tds}</tr>`;
+            });
+          } else {
+            let tds = '';
+            for (let c = range.s.c; c <= maxCol; c++) {
+              const addr = XLSX.utils.encode_cell({ r, c });
+              const raw = String(ws[addr]?.v ?? '');
+              const text = replaceSingleCellPlaceholders(raw, data, null, 0);
+              tds += `<td class="border border-slate-300 px-2 py-1.5 text-xs">${escapeHtml(text)}</td>`;
+            }
+            tableRowsHtml += `<tr>${tds}</tr>`;
+          }
+        }
+      } else {
+        const finalRow = Math.max(maxRow, startRow + data.items.length + 2);
+        for (let r = 0; r <= finalRow; r++) {
+          let tds = '';
+          for (let c = 0; c <= maxCol; c++) {
+            const addr = XLSX.utils.encode_cell({ r, c });
+            let val = String(ws[addr]?.v ?? '');
+
+            if (manualClient && manualClient.row === r && manualClient.col === c && data.client) val = data.client;
+            if (manualTitle && manualTitle.row === r && manualTitle.col === c && data.title) val = data.title;
+            if (manualDate && manualDate.row === r && manualDate.col === c && data.dateFormatted) val = data.dateFormatted;
+
+            const itemOffset = r - startRow;
+            if (itemOffset >= 0 && itemOffset < data.items.length) {
+              const item = data.items[itemOffset];
+              if (c === colName) {
+                val = (data.showMakerInQuote && item.maker) ? `【${item.maker}】${item.name}` : item.name;
+              } else if (c === colQty) {
+                val = String(item.qty);
+              } else if (c === colPrice) {
+                val = formatCurrency(item.price);
+              } else if (c === colAmount) {
+                val = formatCurrency(item.amount);
+              }
+            }
+            tds += `<td class="border border-slate-300 px-2 py-1.5 text-xs">${escapeHtml(val)}</td>`;
+          }
+          tableRowsHtml += `<tr>${tds}</tr>`;
+        }
+      }
+
+      container.innerHTML = `
+        <div class="p-8 min-h-[1123px] bg-white">
+          <div class="mb-3 flex items-center justify-between text-xs text-slate-500">
+            <span>シート: <strong class="text-slate-800">${escapeHtml(state.selectedSheet)}</strong></span>
+            <span>小計 ¥${formatCurrency(data.subtotal)} / 税込 ¥${formatCurrency(data.total)}</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse border border-slate-400">
+              <tbody>${tableRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPdfSheet(container, data) {
+      const fs = state.pdfFontSize || 14;
+      const bgHtml = state.pdfPageImageUrl
+        ? `<img src="${state.pdfPageImageUrl}" alt="PDFフォーマット背景" class="w-full h-auto block select-none pointer-events-none">`
+        : `<div class="w-full h-[1123px] bg-slate-50 flex items-center justify-center text-slate-400 text-sm">PDF背景画像</div>`;
+
+      const itemsRowsHtml = data.items.map(item => {
+        const label = (data.showMakerInQuote && item.maker) ? `[${item.maker}] ${item.name}` : item.name;
+        return `
+          <tr class="border-b border-slate-300 bg-white/85">
+            <td class="px-2 py-1 text-left">${escapeHtml(label)}</td>
+            <td class="px-2 py-1 text-right font-mono">${formatCurrency(item.qty)}</td>
+            <td class="px-2 py-1 text-right font-mono">¥${formatCurrency(item.price)}</td>
+            <td class="px-2 py-1 text-right font-mono font-bold">¥${formatCurrency(item.amount)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="relative w-[794px] min-h-[1123px]">
+          ${bgHtml}
+
+          <div id="pdf-field-client" data-field="client" style="left:${state.pdfPositions.client.x}px;top:${state.pdfPositions.client.y}px;width:${state.pdfPositions.client.width}px;font-size:${fs + 2}px;" class="draggable-field font-bold text-slate-900 ${state.selectedPdfField === 'client' ? 'selected' : ''}">
+            <span class="field-handle-badge">送付先名称</span>
+            ${escapeHtml(data.client || '送付先名称')}
+          </div>
+
+          <div id="pdf-field-title" data-field="title" style="left:${state.pdfPositions.title.x}px;top:${state.pdfPositions.title.y}px;width:${state.pdfPositions.title.width}px;font-size:${fs}px;" class="draggable-field font-bold text-slate-900 ${state.selectedPdfField === 'title' ? 'selected' : ''}">
+            <span class="field-handle-badge">見積名称</span>
+            ${escapeHtml(data.title || '見積名称')}
+          </div>
+
+          <div id="pdf-field-date" data-field="date" style="left:${state.pdfPositions.date.x}px;top:${state.pdfPositions.date.y}px;width:${state.pdfPositions.date.width}px;font-size:${fs}px;" class="draggable-field font-medium text-slate-900 ${state.selectedPdfField === 'date' ? 'selected' : ''}">
+            <span class="field-handle-badge">作成日</span>
+            ${escapeHtml(data.dateFormatted || '作成日')}
+          </div>
+
+          <div id="pdf-field-table" data-field="table" style="left:${state.pdfPositions.table.x}px;top:${state.pdfPositions.table.y}px;width:${state.pdfPositions.table.width}px;font-size:${Math.max(11, fs - 2)}px;" class="draggable-field text-slate-900 ${state.selectedPdfField === 'table' ? 'selected' : ''}">
+            <span class="field-handle-badge">明細・合計</span>
+            <table class="w-full border-collapse border border-slate-400">
+              <thead>
+                <tr class="bg-slate-800 text-white">
+                  <th class="px-2 py-1 text-left">品目</th>
+                  <th class="px-2 py-1 text-right w-20">個数</th>
+                  <th class="px-2 py-1 text-right w-28">単価</th>
+                  <th class="px-2 py-1 text-right w-32">金額</th>
+                </tr>
+              </thead>
+              <tbody>${itemsRowsHtml}</tbody>
+            </table>
+            <div class="mt-1.5 flex justify-end">
+              <div class="bg-white/95 border border-slate-400 px-3 py-1.5 rounded text-right font-mono font-bold">
+                小計 ¥${formatCurrency(data.subtotal)} / 税込合計 ¥${formatCurrency(data.total)}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      attachDragHandlersToPdfFields();
+    }
+
+    function attachDragHandlersToPdfFields() {
+      const fields = document.querySelectorAll('#quote-sheet .draggable-field');
+      fields.forEach(el => {
+        const key = el.getAttribute('data-field');
+        let startX = 0;
+        let startY = 0;
+        let origX = 0;
+        let origY = 0;
+        let dragging = false;
+
+        const onStart = (clientX, clientY) => {
+          state.selectedPdfField = key;
+          document.querySelectorAll('#quote-sheet .draggable-field').forEach(f => f.classList.remove('selected'));
+          el.classList.add('selected');
+          dragging = true;
+          startX = clientX;
+          startY = clientY;
+          origX = state.pdfPositions[key].x;
+          origY = state.pdfPositions[key].y;
+        };
+
+        const onMove = (clientX, clientY) => {
+          if (!dragging) return;
+          const dx = (clientX - startX) / state.zoom;
+          const dy = (clientY - startY) / state.zoom;
+          const nextX = Math.max(0, Math.min(720, Math.round(origX + dx)));
+          const nextY = Math.max(0, Math.min(1060, Math.round(origY + dy)));
+          state.pdfPositions[key].x = nextX;
+          state.pdfPositions[key].y = nextY;
+          el.style.left = `${nextX}px`;
+          el.style.top = `${nextY}px`;
+        };
+
+        const onEnd = () => {
+          dragging = false;
+        };
+
+        el.addEventListener('mousedown', e => {
+          e.preventDefault();
+          onStart(e.clientX, e.clientY);
+          const moveHandler = ev => onMove(ev.clientX, ev.clientY);
+          const upHandler = () => {
+            onEnd();
+            window.removeEventListener('mousemove', moveHandler);
+            window.removeEventListener('mouseup', upHandler);
+          };
+          window.addEventListener('mousemove', moveHandler);
+          window.addEventListener('mouseup', upHandler);
+        });
+
+        el.addEventListener('touchstart', e => {
+          if (e.touches.length !== 1) return;
+          const t = e.touches[0];
+          onStart(t.clientX, t.clientY);
+        }, { passive: true });
+
+        el.addEventListener('touchmove', e => {
+          if (!dragging || e.touches.length !== 1) return;
+          e.preventDefault();
+          const t = e.touches[0];
+          onMove(t.clientX, t.clientY);
+        }, { passive: false });
+
+        el.addEventListener('touchend', onEnd);
+      });
+    }
+
+    function updatePdfFontSize(val) {
+      state.pdfFontSize = parseInt(val, 10) || 14;
+      const label = document.getElementById('pdf-font-size-value');
+      if (label) label.textContent = String(state.pdfFontSize);
+      renderPreview();
+    }
+
+    function resetPdfPositions() {
+      state.pdfPositions = {
+        client: { x: 56, y: 110, width: 340 },
+        title: { x: 56, y: 180, width: 420 },
+        date: { x: 540, y: 76, width: 190 },
+        table: { x: 56, y: 250, width: 680 }
+      };
+      renderPreview();
+      showToast('PDF配置座標を初期位置に戻しました', 'info');
+    }
+
+    // =========================================================================
+    // 8. ズーム・PDF出力
+    // =========================================================================
+    function adjustZoom(delta) {
+      state.zoom = Math.max(0.35, Math.min(1.5, Number((state.zoom + delta).toFixed(2))));
+      applyZoom();
+    }
+
+    function fitZoomToContainer() {
+      const wrapper = document.getElementById('preview-scroll-wrapper');
+      if (!wrapper) return;
+      const availWidth = wrapper.clientWidth - 32;
+      if (availWidth > 0) {
+        state.zoom = Math.max(0.38, Math.min(1.0, Number((availWidth / 794).toFixed(2))));
+        applyZoom();
+      }
+    }
+
+    function applyZoom() {
+      const scaler = document.getElementById('preview-scaler');
+      const sheet = document.getElementById('quote-sheet');
+      const label = document.getElementById('zoom-label');
+      if (label) label.textContent = `${Math.round(state.zoom * 100)}%`;
+      if (scaler) scaler.style.transform = `scale(${state.zoom})`;
+      if (sheet && scaler) {
+        scaler.style.width = `${794 * state.zoom}px`;
+        scaler.style.height = `${sheet.offsetHeight * state.zoom}px`;
+      }
+    }
+
+    async function exportToPdf() {
+      const sheet = document.getElementById('quote-sheet');
+      if (!sheet) return;
+
+      const prevZoom = state.zoom;
+      const prevSelected = state.selectedPdfField;
+
+      try {
+        setLoading(true, 'A4見積書PDFを生成中...');
+        state.zoom = 1;
+        state.selectedPdfField = null;
+        applyZoom();
+        renderPreview();
+        await new Promise(r => setTimeout(r, 120));
+
+        const canvas = await window.html2canvas(sheet, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff'
+        });
+
+        const imgData = canvas.toDataURL('image/jpeg', 0.94);
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
+        const quoteTitle = (document.getElementById('input-title')?.value || '見積書').replace(/[\\/:*?"<>|]/g, '_');
+        pdf.save(`${quoteTitle}.pdf`);
+        showToast('PDFファイルを出力しました', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('PDF出力中にエラーが発生しました', 'error');
+      } finally {
+        state.zoom = prevZoom;
+        state.selectedPdfField = prevSelected;
+        applyZoom();
+        renderPreview();
+        setLoading(false);
+      }
+    }
+
+    // =========================================================================
+    // 9. サンプルデータ入力
+    // =========================================================================
+    function fillSampleData() {
+      document.getElementById('input-client').value = '尼崎市役所 防災危機管理課 御中';
+      document.getElementById('input-title').value = '避難所防災資機材（火災感知器・消火器）納入見積';
+      document.getElementById('input-quote-no').value = 'Q-2026-012';
+      document.getElementById('input-notes').value = '見積有効期限：発行日より30日間\n納入場所：尼崎市内 指定避難所施設';
+
+      state.items = [
+        { id: 101, maker: '能美防災', name: '光電式スポット型感知器2種 FDK246', qty: 24, price: 12500, catalogUrl: 'https://www.nohmi.co.jp/' },
+        { id: 102, maker: 'ホーチキ', name: '差動式スポット型感知器2種 DSC-2RLK', qty: 12, price: 7800, catalogUrl: 'https://www.hochiki.co.jp/' },
+        { id: 103, maker: 'モリタ宮田工業', name: '粉末(ABC)蓄圧式消火器10型 MEA10Z', qty: 6, price: 14500, catalogUrl: 'https://www.moritamiyata.com/' }
+      ];
+
+      renderItemRows();
+      renderPreview();
+      showToast('サンプルの見積データを入力しました', 'success');
+    }
+
+    // =========================================================================
+    // 10. カタログURL登録・AI単価自動抽出・単価マスタ管理 (Gemini API)
+    // =========================================================================
+    async function callGeminiWithRetry(payload, maxRetries = 4) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      let delay = 1000;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return await response.json();
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise(res => setTimeout(res, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    async function loadCatalogDataFromDB() {
+      try {
+        const all = await dbGetAllTemplates();
+        const catDoc = all.find(item => item.id === CATALOG_META_ID);
+        if (catDoc) {
+          state.catalogUrls = catDoc.catalogUrls || [];
+          state.catalogMaster = catDoc.catalogMaster || [];
+        }
+        updateCatalogBadges();
+      } catch (e) {
+        console.warn('カタログデータ読込エラー:', e);
+      }
+    }
+
+    async function saveCatalogDataToDB() {
+      try {
+        await dbPutTemplate({
+          id: CATALOG_META_ID,
+          isCatalogMeta: true,
+          updatedAt: Date.now(),
+          catalogUrls: state.catalogUrls,
+          catalogMaster: state.catalogMaster
+        });
+        updateCatalogBadges();
+      } catch (e) {
+        console.error('カタログデータ保存エラー:', e);
+      }
+    }
+
+    function updateCatalogBadges() {
+      const total = state.catalogMaster.length;
+      const headerBadge = document.getElementById('header-catalog-count');
+      const modalBadge = document.getElementById('modal-master-count');
+      if (headerBadge) headerBadge.textContent = String(total);
+      if (modalBadge) modalBadge.textContent = String(total);
+    }
+
+    function openCatalogModal(tab = 'urls') {
+      const modal = document.getElementById('catalog-manager-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      switchCatalogModalTab(tab);
+      renderCatalogUrlList();
+      renderCatalogMasterTable();
+    }
+
+    function closeCatalogModal() {
+      const modal = document.getElementById('catalog-manager-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      renderItemRows();
+      renderPreview();
+    }
+
+    function switchCatalogModalTab(tab) {
+      ['urls', 'master', 'paste'].forEach(t => {
+        const btn = document.getElementById(`cat-tab-${t}`);
+        const panel = document.getElementById(`cat-panel-${t}`);
+        if (!btn || !panel) return;
+        if (t === tab) {
+          btn.className = 'min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-t-xl bg-white text-amber-900 border-t border-x border-amber-200 whitespace-nowrap';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'min-h-[42px] px-3.5 py-2 text-xs font-bold rounded-t-xl text-amber-900/75 hover:text-amber-950 whitespace-nowrap';
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    async function addCatalogUrlOnly() {
+      const maker = document.getElementById('cat-input-maker').value.trim();
+      const url = document.getElementById('cat-input-url').value.trim();
+      const keyword = document.getElementById('cat-input-keyword').value.trim();
+
+      if (!maker || !url) {
+        showToast('メーカー名とカタログURLを入力してください', 'error');
+        return;
+      }
+
+      state.catalogUrls.unshift({
+        id: `curl_${Date.now()}`,
+        maker,
+        url,
+        keyword,
+        updatedAt: Date.now()
+      });
+
+      document.getElementById('cat-input-url').value = '';
+      document.getElementById('cat-input-keyword').value = '';
+      await saveCatalogDataToDB();
+      renderCatalogUrlList();
+      showToast(`「${maker}」のカタログURLを登録しました`, 'success');
+    }
+
+    async function addAndExtractCatalogUrl() {
+      const maker = document.getElementById('cat-input-maker').value.trim();
+      const url = document.getElementById('cat-input-url').value.trim();
+      const keyword = document.getElementById('cat-input-keyword').value.trim();
+
+      if (!maker || !url) {
+        showToast('メーカー名とカタログURLを入力してください', 'error');
+        return;
+      }
+
+      const entry = {
+        id: `curl_${Date.now()}`,
+        maker,
+        url,
+        keyword,
+        updatedAt: Date.now()
+      };
+      state.catalogUrls.unshift(entry);
+      await saveCatalogDataToDB();
+      renderCatalogUrlList();
+      await runAiExtractFromUrl(entry.id);
+    }
+
+    async function runAiExtractFromUrl(urlId) {
+      const entry = state.catalogUrls.find(u => u.id === urlId);
+      if (!entry) return;
+
+      try {
+        setLoading(true, `AIが「${entry.maker}」のカタログ情報を抽出中...`);
+
+        const prompt = `日本の設備・防災機器・建材の見積積算担当として、以下のメーカー・カタログURL・キーワードに関連する代表的な製品リスト（品目名・型番）と標準定価（税抜・円単位の数値）を最大15件抽出してください。
+
+メーカー名: ${entry.maker}
+参照カタログURL: ${entry.url}
+抽出キーワード: ${entry.keyword || '主要製品・主力機器'}
+
+必ずJSON配列のみを出力してください：
+[{"maker": "${entry.maker}", "name": "品目名 型番", "listPrice": 12500}]`;
+
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }]
+        };
+
+        const result = await callGeminiWithRetry(payload);
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+        if (!jsonMatch) throw new Error('製品リストを抽出できませんでした');
+
+        const list = JSON.parse(jsonMatch[0]);
+        let added = 0;
+        list.forEach(item => {
+          const priceNum = Number(String(item.listPrice || 0).replace(/[^\d.]/g, ''));
+          if (item.name && priceNum > 0) {
+            state.catalogMaster.unshift({
+              id: `mst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              maker: item.maker || entry.maker,
+              name: String(item.name).trim(),
+              listPrice: Math.round(priceNum),
+              catalogUrl: entry.url
+            });
+            added++;
+          }
+        });
+
+        await saveCatalogDataToDB();
+        renderCatalogMasterTable();
+        switchCatalogModalTab('master');
+        showToast(`${added}件の製品・標準単価をマスタへ登録しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'カタログ抽出に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function deleteCatalogUrl(id) {
+      state.catalogUrls = state.catalogUrls.filter(u => u.id !== id);
+      await saveCatalogDataToDB();
+      renderCatalogUrlList();
+      showToast('カタログURLを削除しました', 'info');
+    }
+
+    function renderCatalogUrlList() {
+      const container = document.getElementById('catalog-url-list');
+      if (!container) return;
+
+      if (state.catalogUrls.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+            登録済みのカタログURLはまだありません。
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.catalogUrls.map(u => `
+        <div class="p-3.5 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 text-xs font-bold rounded bg-amber-100 text-amber-900">${escapeHtml(u.maker)}</span>
+              ${u.keyword ? `<span class="text-xs text-slate-500">キーワード: ${escapeHtml(u.keyword)}</span>` : ''}
+            </div>
+            <a href="${escapeHtml(u.url)}" target="_blank" rel="noopener noreferrer" class="block text-xs text-brand-600 hover:underline break-all">
+              ${escapeHtml(u.url)}
+            </a>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <button type="button" onclick="runAiExtractFromUrl('${u.id}')" class="min-h-[38px] px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition flex items-center gap-1">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <span>AI抽出</span>
+            </button>
+            <button type="button" onclick="deleteCatalogUrl('${u.id}')" class="min-w-[38px] min-h-[38px] text-slate-400 hover:text-rose-600 rounded-lg border border-slate-200 flex items-center justify-center">
+              <i class="fa-solid fa-trash-can text-xs"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderCatalogMasterTable() {
+      const tbody = document.getElementById('catalog-master-tbody');
+      if (!tbody) return;
+      const query = (document.getElementById('master-search-input')?.value || '').trim().toLowerCase();
+
+      const filtered = state.catalogMaster.filter(m =>
+        !query ||
+        (m.maker || '').toLowerCase().includes(query) ||
+        (m.name || '').toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="p-6 text-center text-slate-400">該当する単価マスタデータがありません</td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(m => `
+        <tr class="hover:bg-amber-50/40">
+          <td class="p-2">
+            <input type="text" value="${escapeHtml(m.maker)}" onchange="updateMasterItem('${m.id}', 'maker', this.value)" class="w-full min-h-[36px] px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white">
+          </td>
+          <td class="p-2">
+            <input type="text" value="${escapeHtml(m.name)}" onchange="updateMasterItem('${m.id}', 'name', this.value)" class="w-full min-h-[36px] px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white">
+          </td>
+          <td class="p-2">
+            <input type="number" value="${m.listPrice}" onchange="updateMasterItem('${m.id}', 'listPrice', this.value)" class="w-full min-h-[36px] px-2 py-1 text-xs text-right font-mono border border-slate-200 rounded-lg bg-white">
+          </td>
+          <td class="p-2">
+            <input type="url" value="${escapeHtml(m.catalogUrl || '')}" onchange="updateMasterItem('${m.id}', 'catalogUrl', this.value)" placeholder="https://..." class="w-full min-h-[36px] px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white">
+          </td>
+          <td class="p-2 text-center whitespace-nowrap">
+            <button type="button" onclick="insertMasterItemToQuote('${m.id}')" class="min-h-[34px] px-2.5 py-1 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-lg mr-1">
+              追加
+            </button>
+            <button type="button" onclick="deleteMasterItem('${m.id}')" class="min-w-[34px] min-h-[34px] text-slate-400 hover:text-rose-600 inline-flex items-center justify-center">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function addManualMasterRow() {
+      state.catalogMaster.unshift({
+        id: `mst_${Date.now()}`,
+        maker: 'メーカー名',
+        name: '新規品目・型番',
+        listPrice: 10000,
+        catalogUrl: ''
+      });
+      await saveCatalogDataToDB();
+      renderCatalogMasterTable();
+    }
+
+    async function updateMasterItem(id, field, value) {
+      const target = state.catalogMaster.find(m => m.id === id);
+      if (!target) return;
+      target[field] = field === 'listPrice' ? (parseFloat(value) || 0) : value.trim();
+      await saveCatalogDataToDB();
+    }
+
+    async function deleteMasterItem(id) {
+      state.catalogMaster = state.catalogMaster.filter(m => m.id !== id);
+      await saveCatalogDataToDB();
+      renderCatalogMasterTable();
+    }
+
+    function insertMasterItemToQuote(id) {
+      const m = state.catalogMaster.find(item => item.id === id);
+      if (!m) return;
+      const rate = (parseFloat(document.getElementById('input-discount-rate')?.value) || 100) / 100;
+      const calcPrice = Math.round(m.listPrice * rate);
+
+      state.items.push({
+        id: Date.now(),
+        maker: m.maker,
+        name: m.name,
+        qty: 1,
+        price: calcPrice,
+        catalogUrl: m.catalogUrl || ''
+      });
+      renderItemRows();
+      renderPreview();
+      showToast(`「${m.name}」を見積明細へ追加しました`, 'success');
+    }
+
+    async function extractFromPastedCatalogText() {
+      const maker = document.getElementById('paste-maker-name').value.trim();
+      const sourceUrl = document.getElementById('paste-source-url').value.trim();
+      const rawText = document.getElementById('paste-catalog-text').value.trim();
+
+      if (!rawText) {
+        showToast('解析するカタログテキストを貼り付けてください', 'error');
+        return;
+      }
+
+      try {
+        setLoading(true, '貼り付けられたカタログテキストをAI解析中...');
+        const prompt = `以下のカタログテキストから、製品一覧（メーカー名、品目名・型番、標準定価の数値）を抽出してJSON配列のみで返してください。
+デフォルトメーカー名: ${maker || '不明'}
+
+テキスト:
+${rawText.slice(0, 12000)}`;
+
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  maker: { type: "STRING" },
+                  name: { type: "STRING" },
+                  listPrice: { type: "NUMBER" }
+                },
+                required: ["maker", "name", "listPrice"]
+              }
+            }
+          }
+        };
+
+        const result = await callGeminiWithRetry(payload);
+        const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        const list = JSON.parse(jsonText);
+
+        let count = 0;
+        list.forEach(row => {
+          if (row.name && Number(row.listPrice) > 0) {
+            state.catalogMaster.unshift({
+              id: `mst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              maker: row.maker || maker || '',
+              name: row.name.trim(),
+              listPrice: Math.round(Number(row.listPrice)),
+              catalogUrl: sourceUrl
+            });
+            count++;
+          }
+        });
+
+        await saveCatalogDataToDB();
+        renderCatalogMasterTable();
+        switchCatalogModalTab('master');
+        showToast(`${count}件の製品単価を抽出・登録しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('テキストのAI解析に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function importCatalogSpreadsheet(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        setLoading(true, '価格表ファイルを読み込み中...');
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const defaultMaker = document.getElementById('paste-maker-name').value.trim();
+        const defaultUrl = document.getElementById('paste-source-url').value.trim();
+
+        let count = 0;
+        rows.forEach((r, idx) => {
+          if (idx === 0 && String(r[0]).includes('メーカー')) return;
+          const col0 = String(r[0] || '').trim();
+          const col1 = String(r[1] || '').trim();
+          const col2 = Number(String(r[2] || '').replace(/[^\d.]/g, ''));
+          const col3 = String(r[3] || '').trim();
+
+          if (col1 && col2 > 0) {
+            state.catalogMaster.unshift({
+              id: `mst_${Date.now()}_${idx}`,
+              maker: col0 || defaultMaker,
+              name: col1,
+              listPrice: Math.round(col2),
+              catalogUrl: col3 || defaultUrl
+            });
+            count++;
+          }
+        });
+
+        await saveCatalogDataToDB();
+        renderCatalogMasterTable();
+        switchCatalogModalTab('master');
+        showToast(`価格表から${count}件の単価マスタを取り込みました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('価格表ファイルの読み込みに失敗しました', 'error');
+      } finally {
+        event.target.value = '';
+        setLoading(false);
+      }
+    }
+
+    async function aiLookupSingleItem(index) {
+      const item = state.items[index];
+      if (!item) return;
+      if (!item.name.trim() && !item.maker.trim()) {
+        showToast('メーカー名または品目・型番を入力してください', 'error');
+        return;
+      }
+
+      const rate = (parseFloat(document.getElementById('input-discount-rate')?.value) || 100) / 100;
+      const localMatch = findBestMasterMatch(item.maker, item.name);
+      if (localMatch) {
+        item.price = Math.round(localMatch.listPrice * rate);
+        if (!item.maker && localMatch.maker) item.maker = localMatch.maker;
+        if (localMatch.catalogUrl) item.catalogUrl = localMatch.catalogUrl;
+        renderItemRows();
+        renderPreview();
+        showToast(`登録マスタから単価（¥${formatCurrency(item.price)}）を自動算出しました`, 'success');
+        return;
+      }
+
+      try {
+        setLoading(true, `「${item.maker} ${item.name}」のカタログ単価をAI検索中...`);
+        const relatedCatalog = state.catalogUrls.find(u =>
+          item.maker && u.maker.toLowerCase().includes(item.maker.toLowerCase())
+        );
+        const refUrl = item.catalogUrl || (relatedCatalog ? relatedCatalog.url : '');
+
+        const prompt = `以下の製品について、メーカー公式カタログの標準定価（税抜・円単位）を調査し、JSON形式で返してください。
+メーカー: ${item.maker || '指定なし'}
+品目・型番: ${item.name}
+参照カタログURL候補: ${refUrl || 'なし'}
+
+出力形式（JSONのみ）:
+{"maker": "メーカー名", "listPrice": 12500, "sourceUrl": "参照URL"}`;
+
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }]
+        };
+
+        const result = await callGeminiWithRetry(payload);
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('カタログ単価を取得できませんでした');
+
+        const parsed = JSON.parse(jsonMatch[0]);
+        const listPrice = Math.round(Number(String(parsed.listPrice || 0).replace(/[^\d.]/g, '')));
+        if (listPrice <= 0) throw new Error('有効な価格情報が見つかりませんでした');
+
+        const finalPrice = Math.round(listPrice * rate);
+        item.price = finalPrice;
+        if (!item.maker && parsed.maker) item.maker = parsed.maker;
+        if (parsed.sourceUrl && !item.catalogUrl) item.catalogUrl = parsed.sourceUrl;
+
+        state.catalogMaster.unshift({
+          id: `mst_${Date.now()}`,
+          maker: item.maker || parsed.maker || '',
+          name: item.name,
+          listPrice,
+          catalogUrl: item.catalogUrl || ''
+        });
+        await saveCatalogDataToDB();
+
+        renderItemRows();
+        renderPreview();
+        showToast(`AI検索により単価 ¥${formatCurrency(finalPrice)}（定価¥${formatCurrency(listPrice)}）を算出しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'AI単価算出に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function aiLookupAllItems() {
+      const targetItems = state.items.filter(i => i.name.trim() || i.maker.trim());
+      if (targetItems.length === 0) {
+        showToast('メーカーまたは品目が入力された明細がありません', 'error');
+        return;
+      }
+
+      try {
+        setLoading(true, `全${targetItems.length}件の明細をAI検索で一括単価算出中...`);
+        const rate = (parseFloat(document.getElementById('input-discount-rate')?.value) || 100) / 100;
+
+        const queryList = state.items.map((it, idx) => ({
+          index: idx,
+          maker: it.maker || '',
+          name: it.name || '',
+          catalogUrl: it.catalogUrl || ''
+        }));
+
+        const prompt = `以下の見積明細リストの各項目について、メーカー名と品目・型番からカタログ標準定価（税抜・円単位）を調査し、JSON配列で返してください。
+
+登録済みカタログ一覧:
+${JSON.stringify(state.catalogUrls.map(u => ({ maker: u.maker, url: u.url })))}
+
+対象明細リスト:
+${JSON.stringify(queryList)}
+
+出力形式（JSON配列のみ）:
+[{"index": 0, "maker": "メーカー名", "listPrice": 12500, "sourceUrl": "参照URL"}]`;
+
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }]
+        };
+
+        const result = await callGeminiWithRetry(payload);
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+        if (!jsonMatch) throw new Error('一括単価取得の解析に失敗しました');
+
+        const results = JSON.parse(jsonMatch[0]);
+        let updated = 0;
+
+        results.forEach(res => {
+          const idx = Number(res.index);
+          const listPrice = Math.round(Number(String(res.listPrice || 0).replace(/[^\d.]/g, '')));
+          if (state.items[idx] && listPrice > 0) {
+            state.items[idx].price = Math.round(listPrice * rate);
+            if (!state.items[idx].maker && res.maker) state.items[idx].maker = res.maker;
+            if (!state.items[idx].catalogUrl && res.sourceUrl) state.items[idx].catalogUrl = res.sourceUrl;
+            updated++;
+          }
+        });
+
+        renderItemRows();
+        renderPreview();
+        showToast(`${updated}件の明細にカタログ標準単価を一括反映しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || '一括AI単価取得に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // =========================================================================
+    // 11. 「防災ネット / 見積書」フォルダ永続保存・管理機能 (IndexedDB + JSON)
+    // =========================================================================
+    const DB_NAME = 'BousaiNetQuoteDB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'bousainet_mitsumorisho';
+
+    function openTemplateDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = e => resolve(e.target.result);
+        req.onerror = e => reject(e.target.error);
+      });
+    }
+
+    async function dbGetAllTemplates() {
+      const db = await openTemplateDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbPutTemplate(record) {
+      const db = await openTemplateDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.put(record);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbDeleteTemplate(id) {
+      const db = await openTemplateDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.delete(id);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function openTemplateManagerModal(tab = 'list') {
+      const modal = document.getElementById('template-manager-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const nameInput = document.getElementById('save-template-name');
+      if (nameInput && !nameInput.value) {
+        nameInput.value = state.excelFileName || state.pdfFileName || '標準見積フォーマット';
+      }
+      switchTemplateModalTab(tab);
+      refreshSavedTemplatesFromDB();
+    }
+
+    function closeTemplateManagerModal() {
+      const modal = document.getElementById('template-manager-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function switchTemplateModalTab(tab) {
+      ['save', 'list'].forEach(t => {
+        const btn = document.getElementById(`tpl-tab-${t}`);
+        const panel = document.getElementById(`tpl-panel-${t}`);
+        if (!btn || !panel) return;
+        if (t === tab) {
+          btn.className = 'min-h-[42px] px-4 py-2 text-xs font-bold rounded-t-xl bg-white text-indigo-700 border-t border-x border-slate-200 whitespace-nowrap';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'min-h-[42px] px-4 py-2 text-xs font-bold rounded-t-xl text-slate-600 hover:text-slate-900 whitespace-nowrap';
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    async function refreshSavedTemplatesFromDB() {
+      try {
+        const all = await dbGetAllTemplates();
+        const templatesOnly = all.filter(item => !item.isCatalogMeta && item.id !== CATALOG_META_ID);
+        templatesOnly.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        state.savedTemplates = templatesOnly;
+        const badge = document.getElementById('header-saved-count');
+        if (badge) badge.textContent = String(templatesOnly.length);
+        renderSavedTemplatesList();
+      } catch (e) {
+        console.warn('保存一覧取得エラー:', e);
+      }
+    }
+
+    function buildCurrentTemplatePayload(name, memo, existingId = null) {
+      let excelBase64 = null;
+      if (state.excelWorkbook) {
+        excelBase64 = XLSX.write(state.excelWorkbook, { bookType: 'xlsx', type: 'base64' });
+      }
+
+      return {
+        id: existingId || `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        folderPath: '防災ネット / 見積書',
+        name: name.trim(),
+        memo: (memo || '').trim(),
+        mode: state.mode,
+        updatedAt: Date.now(),
+        excel: {
+          fileName: state.excelFileName,
+          sheetNames: state.excelSheetNames,
+          selectedSheet: state.selectedSheet,
+          hasPlaceholders: state.hasExcelPlaceholders,
+          base64: excelBase64,
+          manualMapping: {
+            client: document.getElementById('map-excel-client')?.value || '',
+            title: document.getElementById('map-excel-title')?.value || '',
+            date: document.getElementById('map-excel-date')?.value || '',
+            startRow: document.getElementById('map-excel-start-row')?.value || '12',
+            colName: document.getElementById('map-excel-col-name')?.value || 'B',
+            colQty: document.getElementById('map-excel-col-qty')?.value || 'E',
+            colPrice: document.getElementById('map-excel-col-price')?.value || 'F',
+            colAmount: document.getElementById('map-excel-col-amount')?.value || 'G'
+          }
+        },
+        pdf: {
+          fileName: state.pdfFileName,
+          dataUrl: state.pdfDataUrl,
+          pageImageUrl: state.pdfPageImageUrl,
+          fontSize: state.pdfFontSize,
+          positions: JSON.parse(JSON.stringify(state.pdfPositions))
+        },
+        defaults: {
+          taxRate: document.getElementById('input-tax-rate')?.value || '0.10',
+          senderName: document.getElementById('input-sender-name')?.value || '',
+          senderInfo: document.getElementById('input-sender-info')?.value || '',
+          notes: document.getElementById('input-notes')?.value || '',
+          discountRate: document.getElementById('input-discount-rate')?.value || '100'
+        },
+        catalogUrls: JSON.parse(JSON.stringify(state.catalogUrls)),
+        catalogMaster: JSON.parse(JSON.stringify(state.catalogMaster))
+      };
+    }
+
+    async function saveCurrentTemplateToFolder() {
+      const nameInput = document.getElementById('save-template-name');
+      const memoInput = document.getElementById('save-template-memo');
+      const name = (nameInput?.value || '').trim();
+      if (!name) {
+        showToast('フォーマット名を入力してください', 'error');
+        return;
+      }
+
+      try {
+        setLoading(true, '「防災ネット / 見積書」に保存中...');
+        const payload = buildCurrentTemplatePayload(name, memoInput?.value || '', null);
+        await dbPutTemplate(payload);
+        state.activeTemplateId = payload.id;
+        await refreshSavedTemplatesFromDB();
+        switchTemplateModalTab('list');
+        showToast(`「${name}」を「防災ネット / 見積書」に保存しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('保存に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function overwriteTemplateInFolder(id) {
+      const existing = state.savedTemplates.find(t => t.id === id);
+      if (!existing) return;
+      try {
+        setLoading(true, '上書き保存中...');
+        const payload = buildCurrentTemplatePayload(existing.name, existing.memo, existing.id);
+        await dbPutTemplate(payload);
+        await refreshSavedTemplatesFromDB();
+        showToast(`「${existing.name}」を上書き保存しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('上書き保存に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function applySavedTemplate(tpl) {
+      if (!tpl) return;
+      try {
+        setLoading(true, `「${tpl.name}」を読み込み中...`);
+        state.activeTemplateId = tpl.id;
+
+        if (tpl.excel && tpl.excel.base64) {
+          const wb = XLSX.read(tpl.excel.base64, { type: 'base64' });
+          state.excelWorkbook = wb;
+          state.excelFileName = tpl.excel.fileName || 'saved_format.xlsx';
+          state.excelSheetNames = wb.SheetNames || tpl.excel.sheetNames || [];
+          state.selectedSheet = tpl.excel.selectedSheet || state.excelSheetNames[0] || '';
+          state.hasExcelPlaceholders = Boolean(tpl.excel.hasPlaceholders);
+
+          const sel = document.getElementById('excel-sheet-select');
+          sel.innerHTML = state.excelSheetNames.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+          sel.value = state.selectedSheet;
+          document.getElementById('excel-filename-label').textContent = state.excelFileName;
+          document.getElementById('excel-placeholder-status').textContent = state.hasExcelPlaceholders ? 'プレースホルダー検出済' : 'セル座標マッピング';
+
+          const mm = tpl.excel.manualMapping || {};
+          if (mm.client !== undefined) document.getElementById('map-excel-client').value = mm.client;
+          if (mm.title !== undefined) document.getElementById('map-excel-title').value = mm.title;
+          if (mm.date !== undefined) document.getElementById('map-excel-date').value = mm.date;
+          if (mm.startRow !== undefined) document.getElementById('map-excel-start-row').value = mm.startRow;
+          if (mm.colName !== undefined) document.getElementById('map-excel-col-name').value = mm.colName;
+          if (mm.colQty !== undefined) document.getElementById('map-excel-col-qty').value = mm.colQty;
+          if (mm.colPrice !== undefined) document.getElementById('map-excel-col-price').value = mm.colPrice;
+          if (mm.colAmount !== undefined) document.getElementById('map-excel-col-amount').value = mm.colAmount;
+        }
+
+        if (tpl.pdf) {
+          state.pdfFileName = tpl.pdf.fileName || '';
+          state.pdfDataUrl = tpl.pdf.dataUrl || null;
+          state.pdfPageImageUrl = tpl.pdf.pageImageUrl || null;
+          state.pdfFontSize = tpl.pdf.fontSize || 14;
+          if (tpl.pdf.positions) {
+            state.pdfPositions = JSON.parse(JSON.stringify(tpl.pdf.positions));
+          }
+          document.getElementById('pdf-filename-label').textContent = state.pdfFileName || 'PDFフォーマット';
+          document.getElementById('pdf-font-size-slider').value = state.pdfFontSize;
+          document.getElementById('pdf-font-size-value').textContent = String(state.pdfFontSize);
+        }
+
+        if (tpl.defaults) {
+          if (tpl.defaults.taxRate) document.getElementById('input-tax-rate').value = tpl.defaults.taxRate;
+          if (tpl.defaults.senderName !== undefined) document.getElementById('input-sender-name').value = tpl.defaults.senderName;
+          if (tpl.defaults.senderInfo !== undefined) document.getElementById('input-sender-info').value = tpl.defaults.senderInfo;
+          if (tpl.defaults.notes !== undefined) document.getElementById('input-notes').value = tpl.defaults.notes;
+          if (tpl.defaults.discountRate && document.getElementById('input-discount-rate')) {
+            document.getElementById('input-discount-rate').value = tpl.defaults.discountRate;
+          }
+        }
+
+        if (Array.isArray(tpl.catalogUrls) && tpl.catalogUrls.length > 0) {
+          state.catalogUrls = tpl.catalogUrls;
+        }
+        if (Array.isArray(tpl.catalogMaster) && tpl.catalogMaster.length > 0) {
+          state.catalogMaster = tpl.catalogMaster;
+        }
+        await saveCatalogDataToDB();
+
+        switchMode(tpl.mode || 'standard');
+        renderItemRows();
+        renderPreview();
+        closeTemplateManagerModal();
+        showToast(`「${tpl.name}」を呼び出しました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('テンプレートの復元に失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function applySavedTemplateById(id) {
+      const tpl = state.savedTemplates.find(t => t.id === id);
+      if (tpl) await applySavedTemplate(tpl);
+    }
+
+    async function deleteSavedTemplate(id) {
+      try {
+        await dbDeleteTemplate(id);
+        await refreshSavedTemplatesFromDB();
+        showToast('保存データを削除しました', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('削除に失敗しました', 'error');
+      }
+    }
+
+    function exportTemplateJson(id) {
+      const tpl = state.savedTemplates.find(t => t.id === id);
+      if (!tpl) return;
+      const jsonStr = JSON.stringify(tpl, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `防災ネット_見積書_${tpl.name.replace(/[\\/:*?"<>|]/g, '_')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSONファイルを書き出しました', 'success');
+    }
+
+    async function importTemplateJsonFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        setLoading(true, 'JSONバックアップを読み込み中...');
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || !parsed.name) throw new Error('無効なフォーマットJSONです');
+        parsed.id = `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        parsed.folderPath = '防災ネット / 見積書';
+        parsed.updatedAt = Date.now();
+        await dbPutTemplate(parsed);
+        await refreshSavedTemplatesFromDB();
+        await applySavedTemplate(parsed);
+        showToast(`「${parsed.name}」を読み込みました`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'JSON読み込みに失敗しました', 'error');
+      } finally {
+        event.target.value = '';
+        setLoading(false);
+      }
+    }
+
+    function renderSavedTemplatesList() {
+      const container = document.getElementById('saved-templates-list');
+      if (!container) return;
+
+      if (!state.savedTemplates || state.savedTemplates.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+            「防災ネット / 見積書」に保存されたフォーマットはまだありません。
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.savedTemplates.map(tpl => {
+        const dt = tpl.updatedAt ? new Date(tpl.updatedAt).toLocaleString('ja-JP') : '-';
+        const modeLabel = tpl.mode === 'excel' ? 'Excel' : (tpl.mode === 'pdf' ? 'PDF' : '標準');
+        return `
+          <div class="p-3.5 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-800">${modeLabel}</span>
+                <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(tpl.name)}</span>
+              </div>
+              ${tpl.memo ? `<p class="text-xs text-slate-600">${escapeHtml(tpl.memo)}</p>` : ''}
+              <p class="text-[11px] text-slate-400">更新: ${escapeHtml(dt)}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+              <button type="button" onclick="applySavedTemplateById('${tpl.id}')" class="min-h-[38px] px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition">
+                呼び出し
+              </button>
+              <button type="button" onclick="overwriteTemplateInFolder('${tpl.id}')" class="min-h-[38px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">
+                上書き
+              </button>
+              <button type="button" onclick="exportTemplateJson('${tpl.id}')" class="min-w-[38px] min-h-[38px] bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-lg flex items-center justify-center" title="JSON出力">
+                <i class="fa-solid fa-download text-xs"></i>
+              </button>
+              <button type="button" onclick="deleteSavedTemplate('${tpl.id}')" class="min-w-[38px] min-h-[38px] bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 rounded-lg flex items-center justify-center" title="削除">
+                <i class="fa-solid fa-trash-can text-xs"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  </script>
+</body>
+</html>

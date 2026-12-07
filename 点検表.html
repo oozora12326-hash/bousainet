@@ -1,0 +1,2826 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
+  <title>防災ネット 点検・届出管理アプリ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    .touch-btn {
+      touch-action: manipulation;
+      min-height: 38px;
+    }
+    .judge-symbol-text {
+      font-family: "Yu Gothic UI", "Meiryo", sans-serif;
+      line-height: 1;
+      text-align: center;
+    }
+    .print-only-text { display: none; }
+    @media print {
+      @page { margin: 0; }
+      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      .no-print, #insp-basic-coord-panel, .insp-drag-handle, .insp-resize-handle { display: none !important; }
+      .sheet-scroll-box { overflow: visible !important; height: auto !important; border: none !important; padding: 0 !important; background: transparent !important; }
+      .sheet-stage { transform: none !important; margin: 0 !important; box-shadow: none !important; }
+      .insp-basic-field-box { border: none !important; background: transparent !important; box-shadow: none !important; }
+      .insp-basic-field-box select, .insp-basic-field-box input { display: none !important; }
+      .print-only-text { display: flex !important; align-items: center; width: 100%; height: 100%; color: #000 !important; white-space: nowrap; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- 共通ヘッダー -->
+  <header class="no-print bg-slate-900 text-white px-3 sm:px-4 py-2.5 space-y-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button type="button" onclick="navigateTo('home')" class="touch-btn px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold">
+          🏠 ホーム
+        </button>
+        <span id="header-breadcrumb" class="font-bold text-xs sm:text-sm truncate max-w-[200px] sm:max-w-none">ホーム</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span id="bosai-dir-status" class="text-slate-300 hidden md:inline">保存先：「防災ネット」未選択（ダウンロード保存モード）</span>
+        <button type="button" onclick="pickBosaiRootDirectory()" class="touch-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold">
+          「防災ネット」指定
+        </button>
+      </div>
+    </div>
+
+    <!-- 現場向け：2〜3件クイック物件切替バー -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1 border-t border-slate-800 text-xs">
+      <span class="text-amber-300 font-bold mr-1">現場物件（最大3件）：</span>
+      <div id="field-slot-buttons" class="flex flex-wrap items-center gap-1.5"></div>
+      <button type="button" onclick="saveCurrentPropertyToNextSlot()" class="touch-btn ml-auto px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold">
+        ＋ 現物件を現場枠に保存
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-2.5 sm:p-4 space-y-3 sm:space-y-4">
+
+    <!-- 1. ホーム画面 -->
+    <section id="view-home" class="py-6 sm:py-12 space-y-6">
+      <div class="text-center space-y-2">
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-900">消防設備 点検票・届出作成システム</h1>
+        <p class="text-xs sm:text-sm text-slate-600">新規物件の作成・既存物件の編集・基本設定（点検表／届出／点検者情報）を行います</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 max-w-4xl mx-auto">
+        <button type="button" onclick="startNewProperty()" class="touch-btn p-6 sm:p-8 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white shadow-md text-left space-y-2 transition">
+          <div class="text-xl sm:text-2xl font-bold">新規物件</div>
+          <div class="text-xs text-blue-100">建物情報の入力、点検表作成・届出作成、Excel／JSON保存</div>
+        </button>
+        <button type="button" onclick="navigateTo('existing')" class="touch-btn p-6 sm:p-8 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-md text-left space-y-2 transition">
+          <div class="text-xl sm:text-2xl font-bold">既存物件</div>
+          <div class="text-xs text-indigo-100">物件フォルダの読込、建物情報・点検表・届出の表示と再編集</div>
+        </button>
+        <button type="button" onclick="navigateTo('settings')" class="touch-btn p-6 sm:p-8 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white shadow-md text-left space-y-2 transition">
+          <div class="text-xl sm:text-2xl font-bold">基本設定</div>
+          <div class="text-xs text-slate-300">点検表データ（座標・初期値）、届出データ、点検者情報の管理</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. 基本設定画面 -->
+    <section id="view-settings" class="hidden space-y-3 sm:space-y-4">
+      <div class="no-print flex flex-wrap items-center gap-2 bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200">
+        <button type="button" id="btn-set-tenken" onclick="switchSettingsTab('tenken')" class="touch-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">
+          点検表データ
+        </button>
+        <button type="button" id="btn-set-todokede" onclick="switchSettingsTab('todokede')" class="touch-btn px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">
+          届出データ
+        </button>
+        <button type="button" id="btn-set-inspector" onclick="switchSettingsTab('inspector')" class="touch-btn px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">
+          点検者情報
+        </button>
+      </div>
+
+      <!-- 基本設定：点検表データ -->
+      <div id="settings-panel-tenken" class="space-y-3">
+        <div class="no-print flex flex-wrap items-center gap-2 p-3 bg-white rounded-xl border border-slate-200">
+          <label class="text-xs font-bold">設備選択：</label>
+          <select id="set-eq-select" onchange="onSettingsEquipmentChange()" class="touch-btn border rounded-lg px-2 py-1.5 text-xs bg-slate-50 max-w-full sm:max-w-xs"></select>
+
+          <label class="text-xs font-bold ml-1">ページ：</label>
+          <select id="set-page-select" onchange="onSettingsPageChange()" class="touch-btn border rounded-lg px-2 py-1.5 text-sm bg-slate-50"></select>
+
+          <button type="button" onclick="duplicatePageToEnd('settings')" class="touch-btn px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">
+            現ページを複製して末尾へ
+          </button>
+
+          <label class="text-xs font-bold ml-1">表示倍率：</label>
+          <select id="set-zoom-select" onchange="applyScale('settings', Number(this.value))" class="touch-btn border rounded-lg px-2 py-1.5 text-xs bg-slate-50 font-bold">
+            <option value="0.45">45%（スマホ全体）</option>
+            <option value="0.65">65%（全体表示）</option>
+            <option value="0.8">80%（全体〜見やすい）</option>
+            <option value="1">100%（標準）</option>
+            <option value="1.25">125%（拡大入力）</option>
+          </select>
+
+          <button type="button" onclick="addFieldToTarget('settings', 'textbox')" class="touch-btn px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">
+            ＋ 青枠テキスト追加
+          </button>
+          <button type="button" onclick="addFieldToTarget('settings', 'judge')" class="touch-btn px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+            ＋ 判定入力（ー/◯/×///※）追加
+          </button>
+          <button type="button" onclick="addFieldToTarget('settings', 'circle')" class="touch-btn px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold">
+            ＋ ⚪︎追加
+          </button>
+          <label class="touch-btn cursor-pointer px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center">
+            背面PDF指定（自動保存）
+            <input type="file" accept="application/pdf" onchange="overridePdfWithLocalFile(event, 'settings')" class="hidden" />
+          </label>
+          <button type="button" onclick="resetPdfToDefault('settings')" class="touch-btn px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold">
+            既定PDFに戻す
+          </button>
+          <div class="w-full xl:w-auto xl:ml-auto flex flex-wrap items-center gap-2">
+            <label class="touch-btn cursor-pointer px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center">
+              JSON/Excel読込
+              <input type="file" accept=".json,.xlsx,.xls" onchange="importSettingsTemplateFile(event)" class="hidden" />
+            </label>
+            <button type="button" onclick="saveSettingsTenkenToExcelAndJson()" class="touch-btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+              「防災ネット/点検表データ」に保存（Excel＋JSON）
+            </button>
+          </div>
+        </div>
+
+        <div id="insp-basic-coord-panel" class="no-print flex flex-wrap items-center gap-2 sm:gap-2.5 px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-xs">
+          <span class="font-bold text-blue-700 whitespace-nowrap">選択枠座標：</span>
+          <label class="flex items-center gap-1 whitespace-nowrap">X <input id="coord-x" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">Y <input id="coord-y" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">幅 <input id="coord-w" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">高さ <input id="coord-h" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label id="coord-font-wrap" class="flex items-center gap-1 font-bold text-slate-800 whitespace-nowrap">文字サイズ <input id="coord-font" type="number" min="8" max="48" onchange="applyCoordInputs('settings')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label id="coord-stroke-wrap" class="hidden flex items-center gap-1 font-bold text-cyan-800 whitespace-nowrap">線太さ <input id="coord-stroke" type="number" min="1" max="12" step="0.5" onchange="applyCoordInputs('settings')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
+
+          <div id="coord-bind-wrap" class="flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-1 font-bold text-indigo-800 whitespace-nowrap">
+              自動流し込み元
+              <select id="coord-bind-key" onchange="onBindKeySelectChange()" class="border rounded px-1.5 py-1 bg-white font-normal max-w-[230px]">
+                <option value="">（なし・手動入力）</option>
+                <option value="building.name">建物情報：建物名称</option>
+                <option value="building.address">建物情報：住所</option>
+                <option value="building.phone">建物情報：電話番号</option>
+                <option value="building.usage">建物情報：用途</option>
+                <option value="building.floorsAbove">建物情報：階数（地上）</option>
+                <option value="building.floorsBelow">建物情報：階数（地下）</option>
+                <option value="building.area">建物情報：延べ面積</option>
+                <option value="building.fireManager">建物情報：防火管理者</option>
+                <option value="building.witness">建物情報：立会者</option>
+                <option value="building.note">建物情報：備考</option>
+                <option value="submitter.address">届出情報：住所</option>
+                <option value="submitter.company">届出情報：社名</option>
+                <option value="submitter.role">届出情報：役職</option>
+                <option value="submitter.name">届出情報：氏名</option>
+                <option value="submitter.phone">届出情報：電話番号</option>
+                <option value="inspector.select">点検者情報：点検者・資格を選んで流し込み</option>
+                <option value="inspector.allNames">点検者情報：点検者氏名（全員）</option>
+                <option value="tenken.inspectionDateStart">点検情報：点検日（開始日）</option>
+                <option value="tenken.inspectionDateEnd">点検情報：点検日（終了日）</option>
+                <option value="tenken.inspectionDateRange">点検情報：点検日（開始〜終了）</option>
+                <option value="tenken.inspectionKind">点検情報：点検内容</option>
+              </select>
+            </label>
+
+            <span id="inspector-bind-picker" class="hidden flex flex-wrap items-center gap-1.5 bg-indigo-100/80 border border-indigo-200 rounded-lg px-2 py-1">
+              <label class="flex items-center gap-1 font-bold text-indigo-900 whitespace-nowrap">
+                点検者
+                <select id="bind-inspector-select" onchange="onBindInspectorOrQualChange()" class="border rounded px-1.5 py-0.5 bg-white font-normal max-w-[140px]"></select>
+              </label>
+              <label class="flex items-center gap-1 font-bold text-indigo-900 whitespace-nowrap">
+                資格
+                <select id="bind-qual-select" onchange="onBindInspectorOrQualChange()" class="border rounded px-1.5 py-0.5 bg-white font-normal max-w-[220px]"></select>
+              </label>
+            </span>
+          </div>
+
+          <button type="button" onclick="duplicateSelectedField('settings')" class="touch-btn px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold">
+            選択枠を複製
+          </button>
+          <button type="button" onclick="alignJudgesToSelectedX('settings')" class="touch-btn px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold">
+            基準枠のX軸に判定を揃える
+          </button>
+          <button type="button" onclick="deleteSelectedField('settings')" class="touch-btn ml-auto px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold">
+            選択枠を削除
+          </button>
+        </div>
+
+        <div class="sheet-scroll-box w-full h-[70vh] sm:h-[880px] border border-slate-300 rounded-xl bg-slate-200 overflow-auto p-2.5 sm:p-4">
+          <div id="set-sheet-sizer" class="mx-auto" style="width: 635px; height: 898px;">
+            <div id="set-sheet-wrapper" onclick="deselectOnBackgroundClick(event, 'settings')" class="sheet-stage relative bg-white shadow" style="width: 794px; height: 1123px; transform-origin: top left; transform: scale(0.8);">
+              <canvas id="set-pdf-canvas" width="794" height="1123" class="block w-full h-full"></canvas>
+              <div id="set-annotation-layer" class="absolute inset-0 z-20 pointer-events-none"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 基本設定：届出データ -->
+      <div id="settings-panel-todokede" class="hidden bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+        <h2 class="font-bold text-base">届出データ基本設定</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <label class="space-y-1">
+            <span class="font-bold">届出先（消防署・消防本部名）</span>
+            <input id="set-todokede-office" type="text" oninput="appState.settings.todokede.office = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5" />
+          </label>
+          <label class="space-y-1">
+            <span class="font-bold">届出種別デフォルト</span>
+            <input id="set-todokede-type" type="text" oninput="appState.settings.todokede.defaultType = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5" />
+          </label>
+          <label class="space-y-1 md:col-span-2">
+            <span class="font-bold">定型文・備考初期値</span>
+            <textarea id="set-todokede-note" rows="3" oninput="appState.settings.todokede.note = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5"></textarea>
+          </label>
+        </div>
+        <button type="button" onclick="saveSettingsSection('todokede')" class="touch-btn px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold">
+          届出データを保存（Excel＋JSON）
+        </button>
+      </div>
+
+      <!-- 基本設定：点検者情報（複数人・複数資格対応） -->
+      <div id="settings-panel-inspector" class="hidden bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-base">点検者情報基本設定（複数人・複数資格対応）</h2>
+            <p class="text-xs text-slate-500">点検者ごとに氏名と、保有する複数の資格情報を登録できます。点検表の自動流し込みから個別に選べます。</p>
+          </div>
+          <button type="button" onclick="addInspectorPerson()" class="touch-btn px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">
+            ＋ 点検者を追加
+          </button>
+        </div>
+
+        <div id="inspector-list-container" class="space-y-4"></div>
+
+        <div class="pt-2">
+          <button type="button" onclick="saveSettingsSection('inspector')" class="touch-btn px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+            点検者情報を保存（Excel＋JSON）
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 新規物件 / 既存物件の編集画面 -->
+    <section id="view-property-work" class="hidden space-y-3 sm:space-y-4">
+      <div class="no-print flex flex-wrap items-center gap-2 bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200">
+        <button type="button" id="btn-work-building" onclick="switchWorkSubView('building')" class="touch-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-800 text-white">
+          建物情報
+        </button>
+        <button type="button" id="btn-work-tenken" onclick="switchWorkSubView('tenken')" class="touch-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white">
+          点検表作成
+        </button>
+        <button type="button" id="btn-work-todokede" onclick="switchWorkSubView('todokede')" class="touch-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white">
+          届出作成
+        </button>
+
+        <div class="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
+          <button type="button" onclick="savePropertyPackage(true)" class="touch-btn px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+            「防災ネット/物件名」に保存
+          </button>
+          <button type="button" onclick="printPropertySheets()" class="touch-btn px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
+            印刷
+          </button>
+          <button type="button" onclick="exportPropertyPdf()" class="touch-btn px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+            PDF作成
+          </button>
+        </div>
+      </div>
+
+      <!-- 建物情報入力＆届出情報入力パネル -->
+      <div id="work-panel-building" class="space-y-4">
+        <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+          <h2 class="font-bold text-base text-slate-900">建物情報入力</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <label class="space-y-1">
+              <span class="font-bold">建物名称（保存フォルダ名）＊</span>
+              <input id="bldg-name" type="text" oninput="syncBuildingField('name', this.value)" placeholder="例：〇〇ビル" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1 md:col-span-2">
+              <span class="font-bold">住所</span>
+              <input id="bldg-address" type="text" oninput="syncBuildingField('address', this.value)" placeholder="例：兵庫県尼崎市..." class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">電話番号</span>
+              <input id="bldg-phone" type="tel" oninput="syncBuildingField('phone', this.value)" placeholder="例：06-0000-0000" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">用途</span>
+              <input id="bldg-usage" type="text" oninput="syncBuildingField('usage', this.value)" placeholder="例：事務所・店舗" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">階数：地上（階）</span>
+              <input id="bldg-floorsAbove" type="number" oninput="syncBuildingField('floorsAbove', this.value)" placeholder="例：5" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">階数：地下（階）</span>
+              <input id="bldg-floorsBelow" type="number" oninput="syncBuildingField('floorsBelow', this.value)" placeholder="例：1" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">延べ面積（㎡）</span>
+              <input id="bldg-area" type="number" step="0.01" oninput="syncBuildingField('area', this.value)" placeholder="例：1250.50" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">防火管理者</span>
+              <input id="bldg-fireManager" type="text" oninput="syncBuildingField('fireManager', this.value)" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">立会者</span>
+              <input id="bldg-witness" type="text" oninput="syncBuildingField('witness', this.value)" placeholder="例：佐藤 次郎" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">備考</span>
+              <input id="bldg-note" type="text" oninput="syncBuildingField('note', this.value)" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+          <h2 class="font-bold text-base text-slate-900">届出情報入力</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <label class="space-y-1 md:col-span-2">
+              <span class="font-bold">住所</span>
+              <input id="sub-address" type="text" oninput="syncSubmitterField('address', this.value)" placeholder="例：兵庫県尼崎市..." class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">社名</span>
+              <input id="sub-company" type="text" oninput="syncSubmitterField('company', this.value)" placeholder="例：大空防災株式会社" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">役職</span>
+              <input id="sub-role" type="text" oninput="syncSubmitterField('role', this.value)" placeholder="例：代表取締役" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">氏名</span>
+              <input id="sub-name" type="text" oninput="syncSubmitterField('name', this.value)" placeholder="例：山田 太郎" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-bold">電話番号</span>
+              <input id="sub-phone" type="tel" oninput="syncSubmitterField('phone', this.value)" placeholder="例：06-0000-0000" class="w-full border rounded-lg px-3 py-2.5 bg-slate-50" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 点検表作成パネル -->
+      <div id="work-panel-tenken" class="space-y-3">
+        <div class="no-print bg-white p-3 sm:p-4 rounded-xl border border-slate-200 flex flex-wrap items-end gap-3 sm:gap-4 text-xs">
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="space-y-1">
+              <span class="font-bold block">点検日（開始日）</span>
+              <input id="tenken-date-start" type="date" onchange="syncTenkenMeta('inspectionDateStart', this.value)" class="touch-btn border rounded-lg px-2.5 py-1.5 bg-white" />
+            </label>
+            <span class="pb-2 font-bold text-slate-500">〜</span>
+            <label class="space-y-1">
+              <span class="font-bold block">点検日（終了日）</span>
+              <input id="tenken-date-end" type="date" onchange="syncTenkenMeta('inspectionDateEnd', this.value)" class="touch-btn border rounded-lg px-2.5 py-1.5 bg-white" />
+            </label>
+          </div>
+          <label class="space-y-1">
+            <span class="font-bold block">点検内容</span>
+            <select id="tenken-kind" onchange="syncTenkenMeta('inspectionKind', this.value)" class="touch-btn border rounded-lg px-2.5 py-1.5 bg-white">
+              <option value="機器点検">機器点検</option>
+              <option value="総合点検">総合点検</option>
+            </select>
+          </label>
+
+          <div class="relative space-y-1">
+            <span class="font-bold block">設備選択（複数選択可・表紙／様式1〜36）</span>
+            <button type="button" onclick="toggleWorkEqDropdown()" class="touch-btn border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 font-bold flex items-center gap-2 max-w-[240px] sm:max-w-xs">
+              <span id="work-eq-summary" class="truncate">表紙</span>
+              <span>▼</span>
+            </button>
+            <div id="work-eq-dropdown" class="hidden absolute left-0 mt-1 w-80 max-h-72 overflow-y-auto bg-white border border-slate-300 rounded-xl shadow-lg p-2.5 z-50 space-y-1"></div>
+          </div>
+
+          <label class="space-y-1">
+            <span class="font-bold block">表示する選択設備</span>
+            <select id="work-active-eq-select" onchange="onWorkActiveEquipmentChange()" class="touch-btn border rounded-lg px-2.5 py-1.5 bg-white max-w-[240px] sm:max-w-xs"></select>
+          </label>
+
+          <label class="space-y-1">
+            <span class="font-bold block">ページ</span>
+            <select id="work-page-select" onchange="onWorkPageChange()" class="touch-btn border rounded-lg px-2.5 py-1.5 bg-white"></select>
+          </label>
+
+          <button type="button" onclick="duplicatePageToEnd('work')" class="touch-btn px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold">
+            現ページを複製して末尾へ
+          </button>
+
+          <label class="space-y-1">
+            <span class="font-bold block">表示倍率</span>
+            <select id="work-zoom-select" onchange="applyScale('work', Number(this.value))" class="touch-btn border rounded-lg px-2.5 py-1.5 bg-white font-bold">
+              <option value="0.45">45%（スマホ全体）</option>
+              <option value="0.65">65%（全体表示）</option>
+              <option value="0.8">80%（全体〜見やすい）</option>
+              <option value="1">100%（標準）</option>
+              <option value="1.25">125%（拡大入力）</option>
+            </select>
+          </label>
+
+          <label class="touch-btn cursor-pointer px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold inline-flex items-center">
+            この物件のPDF指定
+            <input type="file" accept="application/pdf" onchange="overridePdfWithLocalFile(event, 'work')" class="hidden" />
+          </label>
+
+          <button type="button" onclick="applyBoundSourceValuesToProperty(true); renderAnnotations('work'); alert('建物情報・届出情報・点検者情報を点検表の枠へ流し込みました。');" class="touch-btn px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+            建物・届出・点検者情報を枠へ自動流し込み
+          </button>
+
+          <button type="button" onclick="reloadSelectedEquipmentFromBasicSettings()" class="touch-btn px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">
+            基本設定の配置・PDFを再読込
+          </button>
+        </div>
+
+        <div class="sheet-scroll-box w-full h-[70vh] sm:h-[880px] border border-slate-300 rounded-xl bg-slate-200 overflow-auto p-2.5 sm:p-4">
+          <div id="work-sheet-sizer" class="mx-auto" style="width: 635px; height: 898px;">
+            <div id="work-sheet-wrapper" onclick="deselectOnBackgroundClick(event, 'work')" class="sheet-stage relative bg-white shadow" style="width: 794px; height: 1123px; transform-origin: top left; transform: scale(0.8);">
+              <canvas id="work-pdf-canvas" width="794" height="1123" class="block w-full h-full"></canvas>
+              <div id="work-annotation-layer" class="absolute inset-0 z-20 pointer-events-none"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 届出作成パネル -->
+      <div id="work-panel-todokede" class="hidden bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+        <h2 class="font-bold text-base">届出作成</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <label class="space-y-1">
+            <span class="font-bold">届出日</span>
+            <input id="tod-date" type="date" oninput="appState.activeProperty.todokede.submitDate = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5" />
+          </label>
+          <label class="space-y-1">
+            <span class="font-bold">届出先</span>
+            <input id="tod-office" type="text" oninput="appState.activeProperty.todokede.office = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5" />
+          </label>
+          <label class="space-y-1">
+            <span class="font-bold">届出種別</span>
+            <input id="tod-type" type="text" oninput="appState.activeProperty.todokede.type = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5" />
+          </label>
+          <label class="space-y-1">
+            <span class="font-bold">点検者</span>
+            <input id="tod-inspector" type="text" oninput="syncPropertyInspector('name', this.value)" class="w-full border rounded-lg px-3 py-2.5" />
+          </label>
+          <label class="space-y-1 md:col-span-2">
+            <span class="font-bold">届出内容・備考</span>
+            <textarea id="tod-note" rows="4" oninput="appState.activeProperty.todokede.note = this.value; persistAll();" class="w-full border rounded-lg px-3 py-2.5"></textarea>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 既存物件画面 -->
+    <section id="view-existing" class="hidden bg-white p-4 sm:p-6 rounded-xl border border-slate-200 space-y-5">
+      <h2 class="text-base font-bold">既存物件フォルダの読込</h2>
+      <p class="text-xs text-slate-600">
+        保存された物件フォルダ（建物名称フォルダ）を選択すると、中の建物情報・届出情報・点検表・届出・自動保存された背面PDFを読み込み、そのまま編集・保存できます。
+      </p>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" onclick="pickExistingPropertyFolderAPI()" class="touch-btn px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+          物件フォルダを選択（フォルダ読込）
+        </button>
+        <label class="touch-btn cursor-pointer px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center">
+          フォルダを挿入（ブラウザ選択）
+          <input type="file" webkitdirectory directory multiple onchange="handleExistingFolderInput(event)" class="hidden" />
+        </label>
+      </div>
+
+      <div id="existing-loaded-files" class="text-xs text-slate-500">まだ物件フォルダが読み込まれていません。</div>
+    </section>
+
+  </main>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const BASE_W = 794;
+    const BASE_H = 1123;
+    const MAX_FIELD_SLOTS = 3;
+    const DEFAULT_PDF_DIR = './様式PDF';
+
+    const FORM_EQUIPMENT_CATALOG = [
+      { code: 'cover', name: '', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou_cover.pdf`, isCover: true },
+      { code: '01', name: '消火器具', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou01.pdf` },
+      { code: '02', name: '屋内消火栓設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou02.pdf` },
+      { code: '03', name: 'スプリンクラー設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou03.pdf` },
+      { code: '04', name: '水噴霧消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou04.pdf` },
+      { code: '05', name: '泡消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou05.pdf` },
+      { code: '06', name: '不活性ガス消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou06.pdf` },
+      { code: '07', name: 'ハロゲン化物消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou07.pdf` },
+      { code: '08', name: '粉末消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou08.pdf` },
+      { code: '09', name: '屋外消火栓設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou09.pdf` },
+      { code: '10', name: '動力消防ポンプ設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou10.pdf` },
+      { code: '11', name: '自動火災報知設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou11.pdf` },
+      { code: '11_2', name: 'ガス漏れ火災警報設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou11_2.pdf` },
+      { code: '12', name: '漏電火災警報器', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou12.pdf` },
+      { code: '13', name: '消防機関へ通報する火災報知設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou13.pdf` },
+      { code: '14', name: '非常警報器具及び設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou14.pdf` },
+      { code: '15', name: '避難器具', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou15.pdf` },
+      { code: '16', name: '誘導灯及び誘導標識', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou16.pdf` },
+      { code: '17', name: '消防用水', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou17.pdf` },
+      { code: '18', name: '排煙設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou18.pdf` },
+      { code: '19', name: '連結散水設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou19.pdf` },
+      { code: '20', name: '連結送水管', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou20.pdf` },
+      { code: '21', name: '非常コンセント設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou21.pdf` },
+      { code: '22', name: '無線通信補助設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou22.pdf` },
+      { code: '23', name: '非常電源専用受電設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou23.pdf` },
+      { code: '24', name: '自家発電設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou24.pdf` },
+      { code: '25', name: '蓄電池設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou25.pdf` },
+      { code: '25_2', name: '燃料電池設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou25_2.pdf` },
+      { code: '26', name: '配線', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou26.pdf` },
+      { code: '27', name: '総合操作盤', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou27.pdf` },
+      { code: '28', name: 'パッケージ型消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou28.pdf` },
+      { code: '29', name: 'パッケージ型自動消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou29.pdf` },
+      { code: '30', name: '共同住宅用スプリンクラー設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou30.pdf` },
+      { code: '31', name: '共同住宅用自動火災報知設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou31.pdf` },
+      { code: '32', name: '住戸用自動火災報知設備・共同住宅用非常警報設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou32.pdf` },
+      { code: '33', name: '特定小規模施設用自動火災報知設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou33.pdf` },
+      { code: '34', name: '加圧防排煙設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou34.pdf` },
+      { code: '35', name: '複合型居住施設用自動火災報知設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou35.pdf` },
+      { code: '36', name: '特定駐車場用泡消火設備', pdfFile: `${DEFAULT_PDF_DIR}/tenkenhyou36.pdf` }
+    ];
+
+    const LEGACY_EQ_ALIAS_MAP = {
+      '表紙': '表紙',
+      '消火器': '様式01 消火器具',
+      '誘導灯': '様式16 誘導灯及び誘導標識',
+      '自動火災報知設備': '様式11 自動火災報知設備'
+    };
+
+    const LEGACY_BIND_KEY_MAP = {
+      'tenken.inspectionDate': 'tenken.inspectionDateRange',
+      'inspector.name': 'inspector.select::0::name',
+      'inspector.qualName': 'inspector.select::0::qualName',
+      'inspector.qualNo': 'inspector.select::0::qualNo',
+      'inspector.governor': 'inspector.select::0::governor',
+      'inspector.issueDate': 'inspector.select::0::issueDate',
+      'inspector.coursePlace': 'inspector.select::0::coursePlace',
+      'inspector.courseDate': 'inspector.select::0::courseDate',
+      'inspector.qualificationsSummary': 'inspector.select::0::qualificationsSummary'
+    };
+
+    function formatEquipmentLabel(item) {
+      if (item.isCover || item.code === 'cover') return '表紙';
+      const dispNo = item.code.replace('_', 'の');
+      return `様式${dispNo} ${item.name}`;
+    }
+
+    const EQUIPMENT_ITEMS = FORM_EQUIPMENT_CATALOG.map(item => ({
+      ...item,
+      label: formatEquipmentLabel(item)
+    }));
+
+    const ALL_EQUIPMENTS = EQUIPMENT_ITEMS.map(x => x.label);
+    const DEFAULT_EQUIPMENT = ALL_EQUIPMENTS[0];
+
+    const PDF_BASE_BY_EQUIPMENT = Object.fromEntries(
+      EQUIPMENT_ITEMS.map(x => [x.label, x.pdfFile])
+    );
+
+    function normalizeEquipmentKey(eqKey) {
+      if (!eqKey) return DEFAULT_EQUIPMENT;
+      if (eqKey === '表紙' || eqKey.includes('表紙')) return '表紙';
+      if (PDF_BASE_BY_EQUIPMENT[eqKey]) return eqKey;
+      if (LEGACY_EQ_ALIAS_MAP[eqKey]) return LEGACY_EQ_ALIAS_MAP[eqKey];
+      const matchedByName = EQUIPMENT_ITEMS.find(x => x.name && eqKey.includes(x.name));
+      return matchedByName ? matchedByName.label : DEFAULT_EQUIPMENT;
+    }
+
+    function normalizeBindKey(rawKey) {
+      const k = String(rawKey || '');
+      if (!k) return '';
+      if (LEGACY_BIND_KEY_MAP[k]) return LEGACY_BIND_KEY_MAP[k];
+      return k;
+    }
+
+    function parseInspectorBindKey(bindKey) {
+      const norm = normalizeBindKey(bindKey);
+      if (!norm.startsWith('inspector.select::')) return null;
+      const parts = norm.split('::');
+      return {
+        personIdx: Math.max(0, Number(parts[1] || 0)),
+        fieldType: parts[2] || 'qualName'
+      };
+    }
+
+    function buildInspectorBindKey(personIdx, fieldType) {
+      return `inspector.select::${Math.max(0, Number(personIdx || 0))}::${fieldType || 'qualName'}`;
+    }
+
+    function createEmptyEquipmentsStore() {
+      const store = {};
+      for (const eq of ALL_EQUIPMENTS) {
+        store[eq] = { pages: { '1': { annotations: [] } } };
+      }
+      return store;
+    }
+
+    function createEmptyPdfMap() {
+      const map = {};
+      for (const eq of ALL_EQUIPMENTS) {
+        map[eq] = '';
+      }
+      return map;
+    }
+
+    function createEmptyQualification() {
+      return {
+        qualName: '',
+        qualNo: '',
+        governor: '',
+        issueDate: '',
+        coursePlace: '',
+        courseDate: ''
+      };
+    }
+
+    function createEmptyInspectorPerson(name = '') {
+      return {
+        name,
+        qualifications: [createEmptyQualification()]
+      };
+    }
+
+    function normalizeInspectorStore(rawInspector) {
+      if (rawInspector && Array.isArray(rawInspector.inspectors) && rawInspector.inspectors.length > 0) {
+        const inspectors = rawInspector.inspectors.map(p => ({
+          name: p?.name || '',
+          qualifications: Array.isArray(p?.qualifications) && p.qualifications.length > 0
+            ? p.qualifications.map(q => ({
+                qualName: q?.qualName || '',
+                qualNo: q?.qualNo || '',
+                governor: q?.governor || '',
+                issueDate: q?.issueDate || '',
+                coursePlace: q?.coursePlace || '',
+                courseDate: q?.courseDate || ''
+              }))
+            : [createEmptyQualification()]
+        }));
+        const activeIndex = Math.min(Math.max(0, Number(rawInspector.activeIndex || 0)), inspectors.length - 1);
+        return { inspectors, activeIndex };
+      }
+
+      const legacyName = rawInspector?.name || '';
+      const legacyQual = rawInspector?.license || '';
+      const legacyComp = rawInspector?.company || '';
+      const initialQual = createEmptyQualification();
+      if (legacyQual) initialQual.qualName = legacyQual;
+      if (legacyComp) initialQual.coursePlace = legacyComp;
+
+      return {
+        inspectors: [{
+          name: legacyName,
+          qualifications: [initialQual]
+        }],
+        activeIndex: 0
+      };
+    }
+
+    function getRecommendedInitialScale() {
+      if (window.innerWidth < 640) return 0.45;
+      if (window.innerWidth < 1024) return 0.65;
+      return 0.8;
+    }
+
+    const initialScale = getRecommendedInitialScale();
+    const scaleByContext = { settings: initialScale, work: initialScale };
+    const pdfDocCache = {};
+
+    const appState = {
+      settings: {
+        selectedEquipment: DEFAULT_EQUIPMENT,
+        selectedPage: '1',
+        pdfByEquipment: createEmptyPdfMap(),
+        equipments: createEmptyEquipmentsStore(),
+        todokede: { office: '', defaultType: '消防用設備等点検結果報告書', note: '' },
+        inspector: normalizeInspectorStore(null)
+      },
+      activeProperty: createEmptyProperty(),
+      fieldSlots: [null, null, null]
+    };
+
+    let bosaiRootDirHandle = null;
+    let currentExistingDirHandle = null;
+    let selectedFieldByContext = { settings: null, work: null };
+
+    function createEmptyProperty() {
+      return {
+        building: { name: '', address: '', phone: '', usage: '', floorsAbove: '', floorsBelow: '', area: '', fireManager: '', witness: '', note: '' },
+        submitterInfo: { address: '', company: '', role: '', name: '', phone: '' },
+        tenken: {
+          inspectionDateStart: '',
+          inspectionDateEnd: '',
+          inspectionKind: '機器点検',
+          selectedEquipments: [DEFAULT_EQUIPMENT],
+          activeEquipment: DEFAULT_EQUIPMENT,
+          activePage: '1',
+          pdfByEquipment: createEmptyPdfMap(),
+          equipments: createEmptyEquipmentsStore()
+        },
+        todokede: { submitDate: '', office: '', type: '', inspector: '', note: '' }
+      };
+    }
+
+    function getSanitizedPropertyFolderName() {
+      const rawName = (appState.activeProperty?.building?.name || '').trim();
+      const cleaned = rawName.replace(/[\\/:*?"<>|]/g, '_');
+      return cleaned || '名称未設定物件';
+    }
+
+    function syncZoomSelects() {
+      const setZoom = document.getElementById('set-zoom-select');
+      const workZoom = document.getElementById('work-zoom-select');
+      if (setZoom) setZoom.value = String(scaleByContext.settings);
+      if (workZoom) workZoom.value = String(scaleByContext.work);
+    }
+
+    function renderFieldSlotButtons() {
+      const container = document.getElementById('field-slot-buttons');
+      if (!container) return;
+      container.innerHTML = '';
+
+      const slots = Array.isArray(appState.fieldSlots) ? appState.fieldSlots : [null, null, null];
+      for (let i = 0; i < MAX_FIELD_SLOTS; i++) {
+        const slot = slots[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = slot
+          ? 'touch-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 font-bold'
+          : 'touch-btn px-2.5 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-slate-400 border border-dashed border-slate-700';
+        const label = slot?.building?.name ? `枠${i + 1}: ${slot.building.name}` : `枠${i + 1}: 空き`;
+        btn.textContent = label;
+        btn.onclick = () => {
+          if (slot) {
+            loadFieldSlot(i);
+          } else {
+            saveCurrentPropertyToSlot(i);
+          }
+        };
+        container.appendChild(btn);
+      }
+    }
+
+    function saveCurrentPropertyToSlot(slotIdx) {
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      if (!Array.isArray(appState.fieldSlots)) appState.fieldSlots = [null, null, null];
+      const snapshot = JSON.parse(JSON.stringify(appState.activeProperty));
+      if (!snapshot.building.name) {
+        snapshot.building.name = `現場物件${slotIdx + 1}`;
+      }
+      appState.fieldSlots[slotIdx] = snapshot;
+      persistAll();
+      renderFieldSlotButtons();
+      alert(`現場枠${slotIdx + 1}（「${snapshot.building.name}」）に保存しました。`);
+    }
+
+    function saveCurrentPropertyToNextSlot() {
+      if (!Array.isArray(appState.fieldSlots)) appState.fieldSlots = [null, null, null];
+      const emptyIdx = appState.fieldSlots.findIndex(x => !x);
+      const targetIdx = emptyIdx >= 0 ? emptyIdx : 0;
+      saveCurrentPropertyToSlot(targetIdx);
+    }
+
+    function loadFieldSlot(slotIdx) {
+      const slot = appState.fieldSlots?.[slotIdx];
+      if (!slot) return;
+      appState.activeProperty = JSON.parse(JSON.stringify(slot));
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderFieldSlotButtons();
+      navigateTo('property-work');
+    }
+
+    function getEquipmentPagesObject(ctx, eqName) {
+      const normEq = normalizeEquipmentKey(eqName);
+      const container = ctx === 'settings'
+        ? appState.settings.equipments[normEq]
+        : appState.activeProperty.tenken.equipments[normEq];
+      if (!container) return { '1': { annotations: [] } };
+      ensureEquipmentPageBucket(container, '1');
+      return container.pages;
+    }
+
+    function getMaxPageNumber(ctx, eqName) {
+      const pagesObj = getEquipmentPagesObject(ctx, eqName);
+      let maxNum = 6;
+      for (const key of Object.keys(pagesObj)) {
+        const n = Number(key);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+      return maxNum;
+    }
+
+    function refreshPageSelectOptions(selectId, ctx, eqName, selectedPageNo) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      const maxPage = getMaxPageNumber(ctx, eqName);
+      const targetVal = String(selectedPageNo || '1');
+      sel.innerHTML = '';
+      for (let i = 1; i <= maxPage; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = `${i}枚目`;
+        if (String(i) === targetVal) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      if (!Array.from(sel.options).some(o => o.value === targetVal)) {
+        const opt = document.createElement('option');
+        opt.value = targetVal;
+        opt.textContent = `${targetVal}枚目`;
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.value = targetVal;
+    }
+
+    function cloneAnnotationsForPage(annotations) {
+      return (Array.isArray(annotations) ? annotations : []).map((a, idx) => ({
+        ...a,
+        id: `${a.type || 'field'}_pdup_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`
+      }));
+    }
+
+    function duplicatePageToEnd(ctx) {
+      const eq = normalizeEquipmentKey(ctx === 'settings'
+        ? (appState.settings.selectedEquipment || DEFAULT_EQUIPMENT)
+        : (appState.activeProperty.tenken.activeEquipment || DEFAULT_EQUIPMENT));
+
+      const container = ctx === 'settings'
+        ? appState.settings.equipments[eq]
+        : appState.activeProperty.tenken.equipments[eq];
+
+      const curPageNo = ctx === 'settings'
+        ? (document.getElementById('set-page-select')?.value || appState.settings.selectedPage || '1')
+        : (document.getElementById('work-page-select')?.value || appState.activeProperty.tenken.activePage || '1');
+
+      const srcBucket = ensureEquipmentPageBucket(container, curPageNo);
+      const pagesObj = container.pages;
+
+      const existingNums = Object.keys(pagesObj)
+        .map(k => Number(k))
+        .filter(n => Number.isFinite(n) && n >= 1);
+      const nextEndPageNo = String((existingNums.length ? Math.max(...existingNums) : 1) + 1);
+
+      pagesObj[nextEndPageNo] = {
+        annotations: cloneAnnotationsForPage(srcBucket.annotations),
+        pdfPage: srcBucket.pdfPage || Number(curPageNo) || 1
+      };
+
+      if (ctx === 'settings') {
+        appState.settings.selectedPage = nextEndPageNo;
+        refreshPageSelectOptions('set-page-select', 'settings', eq, nextEndPageNo);
+        persistAll();
+        onSettingsPageChange();
+      } else {
+        appState.activeProperty.tenken.activePage = nextEndPageNo;
+        refreshPageSelectOptions('work-page-select', 'work', eq, nextEndPageNo);
+        persistAll();
+        onWorkPageChange();
+      }
+
+      alert(`${curPageNo}枚目の内容（テキスト・枠・設定）を複製し、一番後ろの「${nextEndPageNo}枚目」に追加しました。`);
+    }
+
+    function populateEquipmentSelects() {
+      const setSel = document.getElementById('set-eq-select');
+      if (setSel) {
+        setSel.innerHTML = '';
+        for (const item of EQUIPMENT_ITEMS) {
+          const opt = document.createElement('option');
+          opt.value = item.label;
+          opt.textContent = item.label;
+          setSel.appendChild(opt);
+        }
+      }
+
+      const drop = document.getElementById('work-eq-dropdown');
+      if (drop) {
+        drop.innerHTML = '';
+        for (const item of EQUIPMENT_ITEMS) {
+          const lbl = document.createElement('label');
+          lbl.className = 'flex items-center gap-2 py-1.5 px-1 rounded hover:bg-slate-50 cursor-pointer';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = item.label;
+          cb.className = 'work-eq-cb w-4 h-4';
+          cb.onchange = () => onWorkEquipmentsCheckedChange();
+          const span = document.createElement('span');
+          span.textContent = item.label;
+          lbl.appendChild(cb);
+          lbl.appendChild(span);
+          drop.appendChild(lbl);
+        }
+      }
+    }
+
+    function getDefaultFontSize(type) {
+      return type === 'judge' ? 13 : 12;
+    }
+
+    function getDefaultStrokeWidth(w = 36, h = 36) {
+      const minSide = Math.max(12, Math.min(Number(w || 36), Number(h || 36)));
+      return Math.max(1.5, Math.min(5, Math.round((minSide / 14) * 10) / 10));
+    }
+
+    function getEffectiveJudgeFontSize(baseFontSize, symbolVal) {
+      const base = Number(baseFontSize) || 13;
+      const val = symbolVal || 'ー';
+      const scaleMap = {
+        '◯': 1.0,
+        '×': 1.38,
+        '/': 1.15,
+        '※': 1.15,
+        'ー': 1.0
+      };
+      const factor = scaleMap[val] || 1.0;
+      return Math.round(base * factor * 10) / 10;
+    }
+
+    function getActiveInspectorPerson() {
+      const store = normalizeInspectorStore(appState.settings?.inspector);
+      return store.inspectors[store.activeIndex] || store.inspectors[0] || createEmptyInspectorPerson();
+    }
+
+    function formatQualificationOptionLabel(qual, idx) {
+      const parts = [
+        `資格${idx + 1}`,
+        qual?.qualName ? qual.qualName : '資格名未設定',
+        qual?.qualNo ? `(${qual.qualNo})` : ''
+      ].filter(Boolean);
+      return parts.join(' ');
+    }
+
+    function formatAllQualificationsForPerson(person) {
+      const list = Array.isArray(person?.qualifications) ? person.qualifications : [];
+      return list
+        .filter(q => q.qualName || q.qualNo || q.governor || q.issueDate || q.coursePlace || q.courseDate)
+        .map((q, idx) => {
+          const items = [
+            q.qualName ? `資格:${q.qualName}` : '',
+            q.qualNo ? `番号:${q.qualNo}` : '',
+            q.governor ? `交付:${q.governor}` : '',
+            q.issueDate ? `交付日:${q.issueDate}` : '',
+            q.coursePlace ? `講習地:${q.coursePlace}` : '',
+            q.courseDate ? `講習:${q.courseDate}` : ''
+          ].filter(Boolean);
+          return `(${idx + 1}) ${items.join(' / ')}`;
+        })
+        .join(' ； ');
+    }
+
+    function formatInspectionDateRange(startVal, endVal) {
+      const s = String(startVal || '').trim();
+      const e = String(endVal || '').trim();
+      if (s && e) return `${s} 〜 ${e}`;
+      return s || e || '';
+    }
+
+    function resolveBindKeyValue(bindKey) {
+      const normKey = normalizeBindKey(bindKey);
+      if (!normKey) return '';
+      const prop = appState.activeProperty || createEmptyProperty();
+      const b = prop.building || {};
+      const sub = prop.submitterInfo || {};
+      const t = prop.tenken || {};
+      const inspStore = normalizeInspectorStore(appState.settings?.inspector);
+
+      const parsedInsp = parseInspectorBindKey(normKey);
+      if (parsedInsp) {
+        const person = inspStore.inspectors[parsedInsp.personIdx] || inspStore.inspectors[0] || createEmptyInspectorPerson();
+        const qualIdx = parsedInsp.fieldType.startsWith('qual_')
+          ? Number(parsedInsp.fieldType.split('_')[1] || 0)
+          : 0;
+        const qual = person.qualifications[qualIdx] || person.qualifications[0] || createEmptyQualification();
+
+        if (parsedInsp.fieldType === 'name') return person.name || '';
+        if (parsedInsp.fieldType === 'allQualifications') return formatAllQualificationsForPerson(person);
+        if (parsedInsp.fieldType === 'qualName' || parsedInsp.fieldType.startsWith('qual_')) return qual.qualName || '';
+        if (parsedInsp.fieldType === 'qualNo') return qual.qualNo || '';
+        if (parsedInsp.fieldType === 'governor') return qual.governor || '';
+        if (parsedInsp.fieldType === 'issueDate') return qual.issueDate || '';
+        if (parsedInsp.fieldType === 'coursePlace') return qual.coursePlace || '';
+        if (parsedInsp.fieldType === 'courseDate') return qual.courseDate || '';
+      }
+
+      const startDate = t.inspectionDateStart || t.inspectionDate || '';
+      const endDate = t.inspectionDateEnd || '';
+
+      const map = {
+        'building.name': b.name || '',
+        'building.address': b.address || '',
+        'building.phone': b.phone || '',
+        'building.usage': b.usage || '',
+        'building.floorsAbove': b.floorsAbove !== '' && b.floorsAbove != null ? String(b.floorsAbove) : '',
+        'building.floorsBelow': b.floorsBelow !== '' && b.floorsBelow != null ? String(b.floorsBelow) : '',
+        'building.area': b.area !== '' && b.area != null ? String(b.area) : '',
+        'building.fireManager': b.fireManager || '',
+        'building.witness': b.witness || '',
+        'building.note': b.note || '',
+        'submitter.address': sub.address || '',
+        'submitter.company': sub.company || '',
+        'submitter.role': sub.role || '',
+        'submitter.name': sub.name || '',
+        'submitter.phone': sub.phone || '',
+        'inspector.allNames': inspStore.inspectors.map(p => p.name).filter(Boolean).join('、'),
+        'tenken.inspectionDateStart': startDate,
+        'tenken.inspectionDateEnd': endDate,
+        'tenken.inspectionDateRange': formatInspectionDateRange(startDate, endDate),
+        'tenken.inspectionKind': t.inspectionKind || ''
+      };
+      return map[normKey] ?? '';
+    }
+
+    function applyBoundSourceValuesToProperty(overwriteNonEmpty = true) {
+      const prop = appState.activeProperty;
+      if (!prop?.tenken?.equipments) return;
+
+      for (const eq of ALL_EQUIPMENTS) {
+        const pagesObj = prop.tenken.equipments[eq]?.pages || {};
+        for (const pageData of Object.values(pagesObj)) {
+          for (const item of (pageData?.annotations || [])) {
+            const normBind = normalizeBindKey(item.bindKey);
+            if (normBind) item.bindKey = normBind;
+            if (!normBind) continue;
+            const boundVal = resolveBindKeyValue(normBind);
+            if (overwriteNonEmpty || !item.value) {
+              item.value = boundVal;
+            }
+          }
+        }
+      }
+      persistAll();
+    }
+
+    function ensureEquipmentPageBucket(eqContainer, pageNo) {
+      if (!eqContainer) return { annotations: [] };
+      if (Array.isArray(eqContainer.annotations) && !eqContainer.pages) {
+        eqContainer.pages = { '1': { annotations: eqContainer.annotations } };
+        delete eqContainer.annotations;
+      }
+      if (!eqContainer.pages || typeof eqContainer.pages !== 'object') {
+        eqContainer.pages = {};
+      }
+      const key = String(pageNo || '1');
+      if (!eqContainer.pages[key] || !Array.isArray(eqContainer.pages[key].annotations)) {
+        eqContainer.pages[key] = { annotations: [] };
+      }
+      return eqContainer.pages[key];
+    }
+
+    function mergeLayoutKeepingValues(templateAnnotations, existingAnnotations) {
+      const tplList = Array.isArray(templateAnnotations) ? templateAnnotations : [];
+      const curList = Array.isArray(existingAnnotations) ? existingAnnotations : [];
+      const byId = new Map(curList.map(a => [a.id, a]));
+      const usedIds = new Set();
+
+      return tplList.map((tpl, idx) => {
+        let matched = null;
+        if (tpl.id && byId.has(tpl.id) && !usedIds.has(tpl.id)) {
+          matched = byId.get(tpl.id);
+        } else {
+          matched = curList.find((c, cIdx) => !usedIds.has(c.id) && c.type === tpl.type && cIdx === idx)
+            || curList.find(c => !usedIds.has(c.id) && c.type === tpl.type);
+        }
+        if (matched) usedIds.add(matched.id);
+
+        const type = tpl.type || matched?.type || 'textbox';
+        const w = Number(tpl.w ?? (type === 'circle' ? 36 : type === 'judge' ? 48 : 160));
+        const h = Number(tpl.h ?? (type === 'circle' ? 36 : 24));
+        const bindKey = normalizeBindKey(tpl.bindKey || matched?.bindKey || '');
+        const boundVal = bindKey ? resolveBindKeyValue(bindKey) : null;
+
+        return {
+          ...tpl,
+          type,
+          id: tpl.id || matched?.id || `${type}_${Date.now()}_${idx}`,
+          bindKey,
+          value: type === 'circle'
+            ? '⚪︎'
+            : (bindKey ? boundVal : (matched ? matched.value : (tpl.value ?? (type === 'judge' ? 'ー' : '')))),
+          x: Number(tpl.x ?? 120),
+          y: Number(tpl.y ?? 120),
+          w,
+          h,
+          fontSize: Number(tpl.fontSize ?? getDefaultFontSize(type)),
+          strokeWidth: Number(tpl.strokeWidth ?? matched?.strokeWidth ?? getDefaultStrokeWidth(w, h))
+        };
+      });
+    }
+
+    function syncLayoutFromSettingsToActiveProperty(targetEq = null, targetPage = null) {
+      const prop = appState.activeProperty;
+      if (!prop?.tenken?.equipments) return;
+
+      const eqList = targetEq ? [normalizeEquipmentKey(targetEq)] : ALL_EQUIPMENTS;
+      for (const eq of eqList) {
+        const setPages = appState.settings.equipments?.[eq]?.pages || {};
+        const propPages = prop.tenken.equipments[eq]?.pages || {};
+        const pageKeys = targetPage
+          ? [String(targetPage)]
+          : Array.from(new Set([...Object.keys(setPages), ...Object.keys(propPages)]));
+
+        for (const pKey of pageKeys) {
+          const tplAnns = ensureEquipmentPageBucket(appState.settings.equipments?.[eq], pKey).annotations;
+          if (!tplAnns.length) continue;
+          const curBucket = ensureEquipmentPageBucket(prop.tenken.equipments[eq], pKey);
+          curBucket.annotations = mergeLayoutKeepingValues(tplAnns, curBucket.annotations);
+        }
+
+        if (appState.settings.pdfByEquipment?.[eq]) {
+          prop.tenken.pdfByEquipment[eq] = appState.settings.pdfByEquipment[eq];
+        }
+      }
+      persistAll();
+    }
+
+    function getEffectivePdfSource(ctx, eqName) {
+      const normEq = normalizeEquipmentKey(eqName);
+      if (ctx === 'settings') {
+        return appState.settings.pdfByEquipment?.[normEq] || PDF_BASE_BY_EQUIPMENT[normEq];
+      }
+      const propPdf = appState.activeProperty?.tenken?.pdfByEquipment?.[normEq];
+      if (propPdf) return propPdf;
+      const basicPdf = appState.settings.pdfByEquipment?.[normEq];
+      if (basicPdf) return basicPdf;
+      return PDF_BASE_BY_EQUIPMENT[normEq];
+    }
+
+    function getEffectivePdfPageNumber(ctx, eqName, pageNo) {
+      const normEq = normalizeEquipmentKey(eqName);
+      const container = ctx === 'settings'
+        ? appState.settings.equipments?.[normEq]
+        : appState.activeProperty?.tenken?.equipments?.[normEq];
+      const bucket = container?.pages?.[String(pageNo || '1')];
+      return Number(bucket?.pdfPage || pageNo || 1);
+    }
+
+    function persistAll() {
+      try {
+        localStorage.setItem('bosai_net_app_state_v9', JSON.stringify(appState));
+      } catch (e) {}
+    }
+
+    function migrateStoreMap(rawMap, fallbackMap) {
+      const out = { ...fallbackMap };
+      if (!rawMap || typeof rawMap !== 'object') return out;
+      for (const [k, v] of Object.entries(rawMap)) {
+        const normKey = normalizeEquipmentKey(k);
+        if (v && typeof v === 'object' && v.pages) {
+          out[normKey] = v;
+        } else if (typeof v === 'string' && v) {
+          out[normKey] = v;
+        }
+      }
+      return out;
+    }
+
+    function restoreAll() {
+      try {
+        const raw = localStorage.getItem('bosai_net_app_state_v9')
+          || localStorage.getItem('bosai_net_app_state_v8')
+          || localStorage.getItem('bosai_net_app_state_v7')
+          || localStorage.getItem('bosai_net_app_state_v6')
+          || localStorage.getItem('bosai_net_app_state_v5')
+          || localStorage.getItem('bosai_net_app_state_v4')
+          || localStorage.getItem('bosai_net_app_state_v3')
+          || localStorage.getItem('bosai_net_app_state_v2');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+
+        if (parsed.settings) {
+          const normEq = normalizeEquipmentKey(parsed.settings.selectedEquipment || DEFAULT_EQUIPMENT);
+          appState.settings = {
+            ...appState.settings,
+            ...parsed.settings,
+            selectedEquipment: normEq,
+            pdfByEquipment: migrateStoreMap(parsed.settings.pdfByEquipment, createEmptyPdfMap()),
+            equipments: migrateStoreMap(parsed.settings.equipments, createEmptyEquipmentsStore()),
+            inspector: normalizeInspectorStore(parsed.settings.inspector)
+          };
+        }
+
+        if (parsed.activeProperty) {
+          const emptyP = createEmptyProperty();
+          const rawSelEqs = Array.isArray(parsed.activeProperty.tenken?.selectedEquipments) && parsed.activeProperty.tenken.selectedEquipments.length
+            ? parsed.activeProperty.tenken.selectedEquipments.map(normalizeEquipmentKey)
+            : [DEFAULT_EQUIPMENT];
+          const uniqueSelEqs = Array.from(new Set(rawSelEqs));
+          const normActEq = normalizeEquipmentKey(parsed.activeProperty.tenken?.activeEquipment || uniqueSelEqs[0]);
+          const legacyDate = parsed.activeProperty.tenken?.inspectionDate || '';
+
+          appState.activeProperty = {
+            ...emptyP,
+            ...parsed.activeProperty,
+            building: { ...emptyP.building, ...(parsed.activeProperty.building || {}) },
+            submitterInfo: { ...emptyP.submitterInfo, ...(parsed.activeProperty.submitterInfo || {}) },
+            tenken: {
+              ...emptyP.tenken,
+              ...(parsed.activeProperty.tenken || {}),
+              inspectionDateStart: parsed.activeProperty.tenken?.inspectionDateStart ?? legacyDate,
+              inspectionDateEnd: parsed.activeProperty.tenken?.inspectionDateEnd ?? '',
+              selectedEquipments: uniqueSelEqs,
+              activeEquipment: uniqueSelEqs.includes(normActEq) ? normActEq : uniqueSelEqs[0],
+              pdfByEquipment: migrateStoreMap(parsed.activeProperty.tenken?.pdfByEquipment, createEmptyPdfMap()),
+              equipments: migrateStoreMap(parsed.activeProperty.tenken?.equipments, createEmptyEquipmentsStore())
+            },
+            todokede: { ...emptyP.todokede, ...(parsed.activeProperty.todokede || {}) }
+          };
+        }
+
+        if (Array.isArray(parsed.fieldSlots)) {
+          appState.fieldSlots = [0, 1, 2].map(i => parsed.fieldSlots[i] || null);
+        }
+
+        syncLayoutFromSettingsToActiveProperty();
+        applyBoundSourceValuesToProperty(true);
+      } catch (e) {}
+    }
+
+    function navigateTo(view) {
+      document.getElementById('view-home').classList.toggle('hidden', view !== 'home');
+      document.getElementById('view-settings').classList.toggle('hidden', view !== 'settings');
+      document.getElementById('view-property-work').classList.toggle('hidden', view !== 'property-work');
+      document.getElementById('view-existing').classList.toggle('hidden', view !== 'existing');
+
+      const titles = {
+        'home': 'ホーム',
+        'settings': '基本設定',
+        'property-work': appState.activeProperty.building.name
+          ? `物件作業：${appState.activeProperty.building.name}`
+          : '新規物件作成',
+        'existing': '既存物件フォルダ読込'
+      };
+      document.getElementById('header-breadcrumb').textContent = titles[view] || 'ホーム';
+      renderFieldSlotButtons();
+
+      if (view === 'settings') {
+        syncSettingsUI();
+        switchSettingsTab('tenken');
+      } else if (view === 'property-work') {
+        syncLayoutFromSettingsToActiveProperty();
+        applyBoundSourceValuesToProperty(true);
+        syncPropertyWorkUI();
+        switchWorkSubView('building');
+      }
+    }
+
+    function startNewProperty() {
+      appState.activeProperty = createEmptyProperty();
+      const activePerson = getActiveInspectorPerson();
+      appState.activeProperty.todokede.office = appState.settings.todokede.office || '';
+      appState.activeProperty.todokede.type = appState.settings.todokede.defaultType || '';
+      appState.activeProperty.todokede.note = appState.settings.todokede.note || '';
+      appState.activeProperty.todokede.inspector = activePerson.name || '';
+      appState.activeProperty.tenken.pdfByEquipment = { ...(appState.settings.pdfByEquipment || {}) };
+      copyBasicEquipmentToWork(DEFAULT_EQUIPMENT, '1');
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      navigateTo('property-work');
+    }
+
+    function updateBosaiStatusLabel() {
+      const statusEl = document.getElementById('bosai-dir-status');
+      if (!statusEl) return;
+      if (bosaiRootDirHandle) {
+        statusEl.textContent = `保存先：「${bosaiRootDirHandle.name}」接続済み`;
+      } else {
+        statusEl.textContent = '保存先：「防災ネット」未選択（ダウンロード保存モード）';
+      }
+    }
+
+    async function pickBosaiRootDirectory() {
+      if (!window.showDirectoryPicker) {
+        alert('お使いのブラウザはフォルダ直接指定に非対応のため、保存時は自動的にExcel／JSONファイルとしてダウンロード保存されます。');
+        return;
+      }
+      try {
+        const picked = await window.showDirectoryPicker({ mode: 'readwrite' });
+        if (picked.name === '防災ネット') {
+          bosaiRootDirHandle = picked;
+        } else {
+          bosaiRootDirHandle = await picked.getDirectoryHandle('防災ネット', { create: true });
+        }
+        updateBosaiStatusLabel();
+      } catch (e) {}
+    }
+
+    async function ensureBosaiRootIfAvailable() {
+      if (bosaiRootDirHandle) return true;
+      if (!window.showDirectoryPicker) return false;
+      try {
+        const picked = await window.showDirectoryPicker({ mode: 'readwrite' });
+        if (picked.name === '防災ネット') {
+          bosaiRootDirHandle = picked;
+        } else {
+          bosaiRootDirHandle = await picked.getDirectoryHandle('防災ネット', { create: true });
+        }
+        updateBosaiStatusLabel();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function writeFileToPath(pathSegments, fileName, contentBlobOrText) {
+      if (bosaiRootDirHandle) {
+        let dir = bosaiRootDirHandle;
+        for (const seg of pathSegments) {
+          if (!seg) continue;
+          dir = await dir.getDirectoryHandle(seg, { create: true });
+        }
+        const fh = await dir.getFileHandle(fileName, { create: true });
+        const writable = await fh.createWritable();
+        await writable.write(contentBlobOrText);
+        await writable.close();
+        return true;
+      }
+      const blob = contentBlobOrText instanceof Blob
+        ? contentBlobOrText
+        : new Blob([contentBlobOrText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      return false;
+    }
+
+    function buildExcelBlob(sheetRows, sheetName = 'Sheet1') {
+      const ws = XLSX.utils.json_to_sheet(sheetRows.length ? sheetRows : [{}]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      return new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+
+    function applyScale(ctx, scaleVal) {
+      const s = Number(scaleVal) || getRecommendedInitialScale();
+      scaleByContext[ctx] = s;
+      syncZoomSelects();
+      const sizerId = ctx === 'settings' ? 'set-sheet-sizer' : 'work-sheet-sizer';
+      const wrapperId = ctx === 'settings' ? 'set-sheet-wrapper' : 'work-sheet-wrapper';
+      const sizer = document.getElementById(sizerId);
+      const wrapper = document.getElementById(wrapperId);
+      if (sizer) {
+        sizer.style.width = `${Math.round(BASE_W * s)}px`;
+        sizer.style.height = `${Math.round(BASE_H * s)}px`;
+      }
+      if (wrapper) {
+        wrapper.style.transformOrigin = 'top left';
+        wrapper.style.transform = `scale(${s})`;
+      }
+    }
+
+    function dataUrlToUint8Array(dataUrl) {
+      const base64Part = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      const binaryStr = atob(base64Part);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    async function findPdfFileHandleInDir(dirHandle, targetFileName) {
+      if (!dirHandle) return null;
+      try {
+        return await dirHandle.getFileHandle(targetFileName);
+      } catch (e) {}
+      try {
+        const subDir = await dirHandle.getDirectoryHandle('様式PDF');
+        return await subDir.getFileHandle(targetFileName);
+      } catch (e) {}
+      try {
+        for await (const [name, handle] of dirHandle.entries()) {
+          if (handle.kind === 'file' && name.toLowerCase() === targetFileName.toLowerCase()) {
+            return handle;
+          }
+          if (handle.kind === 'directory') {
+            const nested = await findPdfFileHandleInDir(handle, targetFileName);
+            if (nested) return nested;
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    async function loadPdfDocumentSource(source) {
+      if (source && source.startsWith('data:application/pdf;base64,')) {
+        return await pdfjsLib.getDocument({ data: dataUrlToUint8Array(source) }).promise;
+      }
+      const cleanName = (source || '').split('#')[0].split('/').pop();
+      if (source && !source.startsWith('blob:') && cleanName) {
+        const candidateDirs = [currentExistingDirHandle, bosaiRootDirHandle].filter(Boolean);
+        for (const dir of candidateDirs) {
+          const fh = await findPdfFileHandleInDir(dir, cleanName);
+          if (fh) {
+            const file = await fh.getFile();
+            const buf = await file.arrayBuffer();
+            return await pdfjsLib.getDocument({ data: buf }).promise;
+          }
+        }
+      }
+      return await pdfjsLib.getDocument(source).promise;
+    }
+
+    async function renderPdfPageToCanvas(source, pageNo, canvasId) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx2d = canvas.getContext('2d');
+      ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!window.pdfjsLib || !source) return;
+      try {
+        const keyPrefix = source.startsWith('data:') ? source.slice(0, 64) + source.length : source;
+        const cacheKey = `${currentExistingDirHandle?.name || ''}::${bosaiRootDirHandle?.name || ''}::${keyPrefix}`;
+        if (!pdfDocCache[cacheKey]) {
+          pdfDocCache[cacheKey] = await loadPdfDocumentSource(source);
+        }
+        const pdfDoc = pdfDocCache[cacheKey];
+        const safePage = Math.min(Math.max(1, Number(pageNo || 1)), pdfDoc.numPages);
+        const page = await pdfDoc.getPage(safePage);
+        const viewport = page.getViewport({ scale: 1 });
+        const scale = Math.min(BASE_W / viewport.width, BASE_H / viewport.height);
+        const scaledViewport = page.getViewport({ scale });
+
+        canvas.width = BASE_W;
+        canvas.height = BASE_H;
+        ctx2d.fillStyle = '#ffffff';
+        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+
+        const offsetX = Math.round((BASE_W - scaledViewport.width) / 2);
+        ctx2d.save();
+        ctx2d.translate(offsetX, 0);
+        await page.render({ canvasContext: ctx2d, viewport: scaledViewport }).promise;
+        ctx2d.restore();
+      } catch (err) {
+        ctx2d.fillStyle = '#f8fafc';
+        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        ctx2d.fillStyle = '#64748b';
+        ctx2d.font = '14px sans-serif';
+        ctx2d.fillText(`PDF読込待機中（${pageNo}枚目）`, 24, 40);
+      }
+    }
+
+    function printPropertySheets() {
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      window.print();
+    }
+
+    function exportPropertyPdf() {
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      const bldgName = getSanitizedPropertyFolderName();
+      alert(`印刷ダイアログが開きます。送信先（プリンター）で「PDFに保存」を選択し、「${bldgName}」のPDFとして保存してください。`);
+      window.print();
+    }
+
+    function switchSettingsTab(tab) {
+      document.getElementById('settings-panel-tenken').classList.toggle('hidden', tab !== 'tenken');
+      document.getElementById('settings-panel-todokede').classList.toggle('hidden', tab !== 'todokede');
+      document.getElementById('settings-panel-inspector').classList.toggle('hidden', tab !== 'inspector');
+
+      const map = {
+        tenken: document.getElementById('btn-set-tenken'),
+        todokede: document.getElementById('btn-set-todokede'),
+        inspector: document.getElementById('btn-set-inspector')
+      };
+      for (const [k, btn] of Object.entries(map)) {
+        btn.className = k === tab
+          ? 'touch-btn px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white'
+          : 'touch-btn px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700';
+      }
+      if (tab === 'tenken') onSettingsEquipmentChange();
+      if (tab === 'inspector') renderInspectorEditor();
+    }
+
+    function syncSettingsUI() {
+      appState.settings.inspector = normalizeInspectorStore(appState.settings.inspector);
+      const eq = normalizeEquipmentKey(appState.settings.selectedEquipment || DEFAULT_EQUIPMENT);
+      const pageNo = appState.settings.selectedPage || '1';
+      document.getElementById('set-eq-select').value = eq;
+      refreshPageSelectOptions('set-page-select', 'settings', eq, pageNo);
+      document.getElementById('set-todokede-office').value = appState.settings.todokede.office || '';
+      document.getElementById('set-todokede-type').value = appState.settings.todokede.defaultType || '';
+      document.getElementById('set-todokede-note').value = appState.settings.todokede.note || '';
+      renderInspectorEditor();
+      applyScale('settings', scaleByContext.settings);
+    }
+
+    function addInspectorPerson() {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      store.inspectors.push(createEmptyInspectorPerson(''));
+      store.activeIndex = store.inspectors.length - 1;
+      appState.settings.inspector = store;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderInspectorEditor();
+      syncCoordInputs('settings');
+    }
+
+    function removeInspectorPerson(personIdx) {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      if (store.inspectors.length <= 1) {
+        alert('点検者は最低1人必要です。');
+        return;
+      }
+      store.inspectors.splice(personIdx, 1);
+      store.activeIndex = Math.min(store.activeIndex, store.inspectors.length - 1);
+      appState.settings.inspector = store;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderInspectorEditor();
+      syncCoordInputs('settings');
+    }
+
+    function setActiveInspectorPerson(personIdx) {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      store.activeIndex = personIdx;
+      appState.settings.inspector = store;
+      const person = getActiveInspectorPerson();
+      if (person?.name) {
+        appState.activeProperty.todokede.inspector = person.name;
+      }
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderInspectorEditor();
+    }
+
+    function updateInspectorName(personIdx, val) {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      if (!store.inspectors[personIdx]) return;
+      store.inspectors[personIdx].name = val;
+      if (store.activeIndex === personIdx) {
+        appState.activeProperty.todokede.inspector = val;
+      }
+      appState.settings.inspector = store;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      syncCoordInputs('settings');
+    }
+
+    function addQualificationRow(personIdx) {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      const person = store.inspectors[personIdx];
+      if (!person) return;
+      person.qualifications.push(createEmptyQualification());
+      appState.settings.inspector = store;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderInspectorEditor();
+      syncCoordInputs('settings');
+    }
+
+    function removeQualificationRow(personIdx, qualIdx) {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      const person = store.inspectors[personIdx];
+      if (!person) return;
+      if (person.qualifications.length <= 1) {
+        person.qualifications[0] = createEmptyQualification();
+      } else {
+        person.qualifications.splice(qualIdx, 1);
+      }
+      appState.settings.inspector = store;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderInspectorEditor();
+      syncCoordInputs('settings');
+    }
+
+    function updateQualificationField(personIdx, qualIdx, fieldKey, val) {
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      const qual = store.inspectors[personIdx]?.qualifications?.[qualIdx];
+      if (!qual) return;
+      qual[fieldKey] = val;
+      appState.settings.inspector = store;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      syncCoordInputs('settings');
+    }
+
+    function renderInspectorEditor() {
+      const container = document.getElementById('inspector-list-container');
+      if (!container) return;
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      appState.settings.inspector = store;
+      container.innerHTML = '';
+
+      store.inspectors.forEach((person, pIdx) => {
+        const isActive = store.activeIndex === pIdx;
+        const card = document.createElement('div');
+        card.className = `border rounded-xl p-3 sm:p-4 space-y-3 ${isActive ? 'border-blue-400 bg-blue-50/40' : 'border-slate-200 bg-slate-50/60'}`;
+
+        const topRow = document.createElement('div');
+        topRow.className = 'flex flex-wrap items-center justify-between gap-2';
+
+        const leftGroup = document.createElement('div');
+        leftGroup.className = 'flex flex-wrap items-center gap-3 flex-1';
+
+        const activeRadioLabel = document.createElement('label');
+        activeRadioLabel.className = 'flex items-center gap-1.5 text-xs font-bold cursor-pointer';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'active-inspector-radio';
+        radio.className = 'w-4 h-4';
+        radio.checked = isActive;
+        radio.onchange = () => setActiveInspectorPerson(pIdx);
+        const radioTxt = document.createElement('span');
+        radioTxt.textContent = `点検者 ${pIdx + 1}（届出初期値）`;
+        activeRadioLabel.appendChild(radio);
+        activeRadioLabel.appendChild(radioTxt);
+
+        const nameLabel = document.createElement('label');
+        nameLabel.className = 'flex items-center gap-2 text-xs flex-1 min-w-[200px]';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'font-bold whitespace-nowrap';
+        nameSpan.textContent = '点検者氏名';
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.value = person.name || '';
+        nameInput.placeholder = '例：山田 太郎';
+        nameInput.className = 'w-full border rounded-lg px-2.5 py-2 bg-white text-xs';
+        nameInput.oninput = (e) => updateInspectorName(pIdx, e.target.value);
+        nameLabel.appendChild(nameSpan);
+        nameLabel.appendChild(nameInput);
+
+        leftGroup.appendChild(activeRadioLabel);
+        leftGroup.appendChild(nameLabel);
+
+        const rightGroup = document.createElement('div');
+        rightGroup.className = 'flex items-center gap-2';
+
+        const addQualBtn = document.createElement('button');
+        addQualBtn.type = 'button';
+        addQualBtn.className = 'touch-btn px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold';
+        addQualBtn.textContent = '＋ 資格を追加';
+        addQualBtn.onclick = () => addQualificationRow(pIdx);
+
+        const delPersonBtn = document.createElement('button');
+        delPersonBtn.type = 'button';
+        delPersonBtn.className = 'touch-btn px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold';
+        delPersonBtn.textContent = 'この点検者を削除';
+        delPersonBtn.onclick = () => removeInspectorPerson(pIdx);
+
+        rightGroup.appendChild(addQualBtn);
+        rightGroup.appendChild(delPersonBtn);
+
+        topRow.appendChild(leftGroup);
+        topRow.appendChild(rightGroup);
+        card.appendChild(topRow);
+
+        const qualList = document.createElement('div');
+        qualList.className = 'space-y-2';
+
+        person.qualifications.forEach((qual, qIdx) => {
+          const qBox = document.createElement('div');
+          qBox.className = 'bg-white border border-slate-200 rounded-lg p-3 space-y-2';
+
+          const qHeader = document.createElement('div');
+          qHeader.className = 'flex items-center justify-between text-xs';
+          const qTitle = document.createElement('span');
+          qTitle.className = 'font-bold text-slate-700';
+          qTitle.textContent = `資格 ${qIdx + 1}`;
+
+          const delQualBtn = document.createElement('button');
+          delQualBtn.type = 'button';
+          delQualBtn.className = 'text-rose-600 hover:underline font-bold py-1 px-2';
+          delQualBtn.textContent = '削除';
+          delQualBtn.onclick = () => removeQualificationRow(pIdx, qIdx);
+
+          qHeader.appendChild(qTitle);
+          qHeader.appendChild(delQualBtn);
+          qBox.appendChild(qHeader);
+
+          const grid = document.createElement('div');
+          grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs';
+
+          const fields = [
+            { key: 'qualName', label: '資格名', placeholder: '例：甲種第4類消防設備士 / 点検資格者' },
+            { key: 'qualNo', label: '資格番号', placeholder: '例：第123456号' },
+            { key: 'governor', label: '交付知事', placeholder: '例：兵庫県知事' },
+            { key: 'issueDate', label: '交付年月日', placeholder: '例：2020-04-01' },
+            { key: 'coursePlace', label: '講習地', placeholder: '例：兵庫県' },
+            { key: 'courseDate', label: '講習年月', placeholder: '例：2024-10' }
+          ];
+
+          for (const f of fields) {
+            const lbl = document.createElement('label');
+            lbl.className = 'space-y-1';
+            const sp = document.createElement('span');
+            sp.className = 'block font-bold text-slate-600';
+            sp.textContent = f.label;
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.value = qual[f.key] || '';
+            inp.placeholder = f.placeholder;
+            inp.className = 'w-full border rounded px-2.5 py-2 bg-slate-50 text-xs';
+            inp.oninput = (e) => updateQualificationField(pIdx, qIdx, f.key, e.target.value);
+            lbl.appendChild(sp);
+            lbl.appendChild(inp);
+            grid.appendChild(lbl);
+          }
+
+          qBox.appendChild(grid);
+          qualList.appendChild(qBox);
+        });
+
+        card.appendChild(qualList);
+        container.appendChild(card);
+      });
+    }
+
+    function syncPropertyInspector(key, val) {
+      if (key === 'name') {
+        appState.activeProperty.todokede.inspector = val;
+        const store = normalizeInspectorStore(appState.settings.inspector);
+        if (store.inspectors[store.activeIndex]) {
+          store.inspectors[store.activeIndex].name = val;
+          appState.settings.inspector = store;
+        }
+      }
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+    }
+
+    function overridePdfWithLocalFile(ev, ctx) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const eq = normalizeEquipmentKey(ctx === 'settings'
+        ? (appState.settings.selectedEquipment || DEFAULT_EQUIPMENT)
+        : (appState.activeProperty.tenken.activeEquipment || DEFAULT_EQUIPMENT));
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target.result;
+        if (ctx === 'settings') {
+          appState.settings.pdfByEquipment[eq] = dataUrl;
+          appState.activeProperty.tenken.pdfByEquipment[eq] = dataUrl;
+          persistAll();
+          onSettingsPageChange();
+          alert(`「${eq}」の背面PDFを自動保存しました。既存物件を開いた際にも自動で表示されます。`);
+        } else {
+          appState.activeProperty.tenken.pdfByEquipment[eq] = dataUrl;
+          persistAll();
+          onWorkPageChange();
+          alert(`「${eq}」の背面PDFをこの物件に保存しました。`);
+        }
+        ev.target.value = '';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetPdfToDefault(ctx) {
+      const eq = normalizeEquipmentKey(ctx === 'settings'
+        ? (appState.settings.selectedEquipment || DEFAULT_EQUIPMENT)
+        : (appState.activeProperty.tenken.activeEquipment || DEFAULT_EQUIPMENT));
+      if (ctx === 'settings') {
+        appState.settings.pdfByEquipment[eq] = '';
+        appState.activeProperty.tenken.pdfByEquipment[eq] = '';
+        persistAll();
+        onSettingsPageChange();
+      } else {
+        appState.activeProperty.tenken.pdfByEquipment[eq] = '';
+        persistAll();
+        onWorkPageChange();
+      }
+    }
+
+    function onSettingsEquipmentChange() {
+      const eq = normalizeEquipmentKey(document.getElementById('set-eq-select').value);
+      appState.settings.selectedEquipment = eq;
+      if (!appState.settings.equipments[eq]) appState.settings.equipments[eq] = { pages: { '1': { annotations: [] } } };
+      refreshPageSelectOptions('set-page-select', 'settings', eq, appState.settings.selectedPage || '1');
+      onSettingsPageChange();
+    }
+
+    function onSettingsPageChange() {
+      const eq = normalizeEquipmentKey(appState.settings.selectedEquipment || DEFAULT_EQUIPMENT);
+      const pageNo = document.getElementById('set-page-select')?.value || appState.settings.selectedPage || '1';
+      appState.settings.selectedPage = pageNo;
+      refreshPageSelectOptions('set-page-select', 'settings', eq, pageNo);
+      ensureEquipmentPageBucket(appState.settings.equipments[eq], pageNo);
+
+      const pdfSrc = getEffectivePdfSource('settings', eq);
+      const pdfPageNo = getEffectivePdfPageNumber('settings', eq, pageNo);
+      renderPdfPageToCanvas(pdfSrc, pdfPageNo, 'set-pdf-canvas');
+      selectedFieldByContext.settings = null;
+      persistAll();
+      renderAnnotations('settings');
+    }
+
+    async function saveSettingsTenkenToExcelAndJson() {
+      const eq = normalizeEquipmentKey(appState.settings.selectedEquipment);
+      const pageNo = appState.settings.selectedPage || '1';
+      syncLayoutFromSettingsToActiveProperty(eq, pageNo);
+      applyBoundSourceValuesToProperty(true);
+      const list = ensureEquipmentPageBucket(appState.settings.equipments[eq], pageNo).annotations;
+      const rows = list.map((a, i) => ({
+        no: i + 1,
+        equipment: eq,
+        page: pageNo,
+        id: a.id,
+        type: a.type,
+        bindKey: a.bindKey || '',
+        value: a.value || '',
+        x: a.x,
+        y: a.y,
+        w: a.w,
+        h: a.h,
+        fontSize: a.fontSize || getDefaultFontSize(a.type),
+        strokeWidth: a.strokeWidth || getDefaultStrokeWidth(a.w, a.h)
+      }));
+      const xlsxBlob = buildExcelBlob(rows, '点検表基本設定');
+      const jsonStr = JSON.stringify({
+        equipment: eq,
+        page: pageNo,
+        pdfDataUrl: appState.settings.pdfByEquipment?.[eq] || '',
+        annotations: list
+      }, null, 2);
+
+      await writeFileToPath(['点検表データ'], `基本設定_点検表_${eq}_p${pageNo}.xlsx`, xlsxBlob);
+      await writeFileToPath(['点検表データ'], `基本設定_点検表_${eq}_p${pageNo}.json`, jsonStr);
+      alert(`「${eq}（${pageNo}枚目）」の点検表データ（Excel＋JSON）を保存し、物件データにも反映しました。`);
+    }
+
+    async function saveSettingsSection(sectionKey) {
+      const data = appState.settings[sectionKey];
+      let rows = [data];
+      if (sectionKey === 'inspector') {
+        const store = normalizeInspectorStore(data);
+        rows = [];
+        store.inspectors.forEach((p, pIdx) => {
+          p.qualifications.forEach((q, qIdx) => {
+            rows.push({
+              点検者番号: pIdx + 1,
+              点検者氏名: p.name || '',
+              資格番号_連番: qIdx + 1,
+              資格名: q.qualName || '',
+              資格番号: q.qualNo || '',
+              交付知事: q.governor || '',
+              交付年月日: q.issueDate || '',
+              講習地: q.coursePlace || '',
+              講習年月: q.courseDate || ''
+            });
+          });
+        });
+      }
+      const xlsxBlob = buildExcelBlob(rows, sectionKey);
+      const jsonStr = JSON.stringify(data, null, 2);
+      await writeFileToPath(['点検表データ'], `基本設定_${sectionKey}.xlsx`, xlsxBlob);
+      await writeFileToPath(['点検表データ'], `基本設定_${sectionKey}.json`, jsonStr);
+      alert('基本設定を保存しました。');
+    }
+
+    function normalizeImportedAnnotations(rawList, fallbackType = 'textbox') {
+      if (!Array.isArray(rawList)) return [];
+      return rawList.map((r, idx) => {
+        const type = r.type || r.種別 || fallbackType;
+        const w = Number(r.w ?? r.幅 ?? (type === 'circle' ? 36 : type === 'judge' ? 48 : 160));
+        const h = Number(r.h ?? r.高さ ?? (type === 'circle' ? 36 : 24));
+        const bindKey = normalizeBindKey(r.bindKey ?? r.流し込み元 ?? '');
+        return {
+          id: r.id || `${type}_${Date.now()}_${idx}`,
+          type,
+          bindKey,
+          value: type === 'circle'
+            ? '⚪︎'
+            : String(r.value ?? r.値 ?? (type === 'judge' ? 'ー' : '')),
+          x: Number(r.x ?? r.X ?? 120),
+          y: Number(r.y ?? r.Y ?? 120 + idx * 24),
+          w,
+          h,
+          fontSize: Number(r.fontSize ?? r.文字サイズ ?? getDefaultFontSize(type)),
+          strokeWidth: Number(r.strokeWidth ?? r.線太さ ?? getDefaultStrokeWidth(w, h))
+        };
+      });
+    }
+
+    function importSettingsTemplateFile(ev) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data, { type: 'array' });
+            const firstSheetName = wb.SheetNames[0];
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheetName] || {});
+            const eq = normalizeEquipmentKey(rows[0]?.equipment || rows[0]?.設備 || appState.settings.selectedEquipment);
+            const pageNo = String(rows[0]?.page || rows[0]?.ページ || appState.settings.selectedPage || '1');
+            const annotations = normalizeImportedAnnotations(rows);
+
+            if (!appState.settings.equipments[eq]) appState.settings.equipments[eq] = { pages: {} };
+            appState.settings.equipments[eq].pages[pageNo] = { annotations };
+            appState.settings.selectedEquipment = eq;
+            appState.settings.selectedPage = pageNo;
+            syncLayoutFromSettingsToActiveProperty(eq, pageNo);
+            applyBoundSourceValuesToProperty(true);
+            persistAll();
+            syncSettingsUI();
+            onSettingsPageChange();
+            alert(`Excelファイル「${file.name}」を読み込み、物件データにも反映しました。`);
+          } catch (err) {
+            alert('Excel読込エラー: ' + err.message);
+          } finally {
+            ev.target.value = '';
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const eq = normalizeEquipmentKey(parsed.equipment || appState.settings.selectedEquipment);
+          const pageNo = String(parsed.page || appState.settings.selectedPage || '1');
+          const annotations = normalizeImportedAnnotations(parsed.annotations || []);
+          if (!appState.settings.equipments[eq]) appState.settings.equipments[eq] = { pages: {} };
+          appState.settings.equipments[eq].pages[pageNo] = { annotations };
+          if (parsed.pdfDataUrl) {
+            appState.settings.pdfByEquipment[eq] = parsed.pdfDataUrl;
+          }
+          appState.settings.selectedEquipment = eq;
+          appState.settings.selectedPage = pageNo;
+          syncLayoutFromSettingsToActiveProperty(eq, pageNo);
+          applyBoundSourceValuesToProperty(true);
+          persistAll();
+          syncSettingsUI();
+          onSettingsPageChange();
+          alert(`JSONファイル「${file.name}」を読み込み、物件データにも反映しました。`);
+        } catch (err) {
+          alert('JSON読込エラー: ' + err.message);
+        } finally {
+          ev.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function switchWorkSubView(sub) {
+      document.getElementById('work-panel-building').classList.toggle('hidden', sub !== 'building');
+      document.getElementById('work-panel-tenken').classList.toggle('hidden', sub !== 'tenken');
+      document.getElementById('work-panel-todokede').classList.toggle('hidden', sub !== 'todokede');
+
+      if (sub === 'tenken') {
+        syncLayoutFromSettingsToActiveProperty();
+        applyBoundSourceValuesToProperty(true);
+        onWorkActiveEquipmentChange();
+      }
+    }
+
+    function syncPropertyWorkUI() {
+      const p = appState.activeProperty;
+      document.getElementById('bldg-name').value = p.building.name || '';
+      document.getElementById('bldg-address').value = p.building.address || '';
+      document.getElementById('bldg-phone').value = p.building.phone || '';
+      document.getElementById('bldg-usage').value = p.building.usage || '';
+      document.getElementById('bldg-floorsAbove').value = p.building.floorsAbove || '';
+      document.getElementById('bldg-floorsBelow').value = p.building.floorsBelow || '';
+      document.getElementById('bldg-area').value = p.building.area || '';
+      document.getElementById('bldg-fireManager').value = p.building.fireManager || '';
+      document.getElementById('bldg-witness').value = p.building.witness || '';
+      document.getElementById('bldg-note').value = p.building.note || '';
+
+      const sub = p.submitterInfo || {};
+      document.getElementById('sub-address').value = sub.address || '';
+      document.getElementById('sub-company').value = sub.company || '';
+      document.getElementById('sub-role').value = sub.role || '';
+      document.getElementById('sub-name').value = sub.name || '';
+      document.getElementById('sub-phone').value = sub.phone || '';
+
+      document.getElementById('tenken-date-start').value = p.tenken.inspectionDateStart || p.tenken.inspectionDate || '';
+      document.getElementById('tenken-date-end').value = p.tenken.inspectionDateEnd || '';
+      document.getElementById('tenken-kind').value = p.tenken.inspectionKind || '機器点検';
+
+      const checked = (p.tenken.selectedEquipments?.length ? p.tenken.selectedEquipments : [DEFAULT_EQUIPMENT]).map(normalizeEquipmentKey);
+      const uniqueChecked = Array.from(new Set(checked));
+      p.tenken.selectedEquipments = uniqueChecked;
+
+      document.querySelectorAll('.work-eq-cb').forEach(cb => { cb.checked = uniqueChecked.includes(cb.value); });
+      document.getElementById('work-eq-summary').textContent = uniqueChecked.join('・');
+
+      const currentActive = normalizeEquipmentKey(p.tenken.activeEquipment || uniqueChecked[0]);
+      p.tenken.activeEquipment = uniqueChecked.includes(currentActive) ? currentActive : uniqueChecked[0];
+
+      const activeSel = document.getElementById('work-active-eq-select');
+      activeSel.innerHTML = '';
+      for (const eq of uniqueChecked) {
+        const opt = document.createElement('option');
+        opt.value = eq;
+        opt.textContent = eq;
+        if (eq === p.tenken.activeEquipment) opt.selected = true;
+        activeSel.appendChild(opt);
+      }
+
+      refreshPageSelectOptions('work-page-select', 'work', p.tenken.activeEquipment, p.tenken.activePage || '1');
+
+      document.getElementById('tod-date').value = p.todokede.submitDate || '';
+      document.getElementById('tod-office').value = p.todokede.office || '';
+      document.getElementById('tod-type').value = p.todokede.type || '';
+      document.getElementById('tod-inspector').value = p.todokede.inspector || '';
+      document.getElementById('tod-note').value = p.todokede.note || '';
+      applyScale('work', scaleByContext.work);
+    }
+
+    function syncBuildingField(key, val) {
+      appState.activeProperty.building[key] = val;
+      if (key === 'name') {
+        document.getElementById('header-breadcrumb').textContent = val ? `物件作業：${val}` : '新規物件作成';
+      }
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderFieldSlotButtons();
+    }
+
+    function syncSubmitterField(key, val) {
+      if (!appState.activeProperty.submitterInfo) {
+        appState.activeProperty.submitterInfo = { address: '', company: '', role: '', name: '', phone: '' };
+      }
+      appState.activeProperty.submitterInfo[key] = val;
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+    }
+
+    function syncTenkenMeta(key, val) {
+      appState.activeProperty.tenken[key] = val;
+      if (key === 'inspectionDateStart') {
+        appState.activeProperty.tenken.inspectionDate = val;
+      }
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      if (!document.getElementById('work-panel-tenken').classList.contains('hidden')) {
+        renderAnnotations('work');
+      }
+    }
+
+    function toggleWorkEqDropdown() {
+      document.getElementById('work-eq-dropdown').classList.toggle('hidden');
+    }
+
+    function copyBasicEquipmentToWork(eqName, pageNo = '1') {
+      const normEq = normalizeEquipmentKey(eqName);
+      const srcBucket = ensureEquipmentPageBucket(appState.settings.equipments[normEq], pageNo);
+      const dstBucket = ensureEquipmentPageBucket(appState.activeProperty.tenken.equipments[normEq], pageNo);
+      dstBucket.annotations = mergeLayoutKeepingValues(srcBucket.annotations || [], dstBucket.annotations || []);
+      if (!appState.activeProperty.tenken.pdfByEquipment[normEq] && appState.settings.pdfByEquipment?.[normEq]) {
+        appState.activeProperty.tenken.pdfByEquipment[normEq] = appState.settings.pdfByEquipment[normEq];
+      }
+    }
+
+    function onWorkEquipmentsCheckedChange() {
+      const checked = Array.from(document.querySelectorAll('.work-eq-cb')).filter(cb => cb.checked).map(cb => normalizeEquipmentKey(cb.value));
+      if (!checked.length) checked.push(DEFAULT_EQUIPMENT);
+      appState.activeProperty.tenken.selectedEquipments = checked;
+
+      const pageNo = appState.activeProperty.tenken.activePage || '1';
+      for (const eq of checked) {
+        const bucket = ensureEquipmentPageBucket(appState.activeProperty.tenken.equipments[eq], pageNo);
+        if (!bucket.annotations.length) {
+          copyBasicEquipmentToWork(eq, pageNo);
+        }
+      }
+      applyBoundSourceValuesToProperty(true);
+      if (!checked.includes(appState.activeProperty.tenken.activeEquipment)) {
+        appState.activeProperty.tenken.activeEquipment = checked[0];
+      }
+      persistAll();
+      syncPropertyWorkUI();
+      onWorkActiveEquipmentChange();
+    }
+
+    function onWorkActiveEquipmentChange() {
+      const eq = normalizeEquipmentKey(document.getElementById('work-active-eq-select').value || appState.activeProperty.tenken.selectedEquipments[0] || DEFAULT_EQUIPMENT);
+      appState.activeProperty.tenken.activeEquipment = eq;
+      refreshPageSelectOptions('work-page-select', 'work', eq, appState.activeProperty.tenken.activePage || '1');
+      onWorkPageChange();
+    }
+
+    function onWorkPageChange() {
+      const eq = normalizeEquipmentKey(appState.activeProperty.tenken.activeEquipment || DEFAULT_EQUIPMENT);
+      const pageNo = document.getElementById('work-page-select')?.value || appState.activeProperty.tenken.activePage || '1';
+      appState.activeProperty.tenken.activePage = pageNo;
+      refreshPageSelectOptions('work-page-select', 'work', eq, pageNo);
+
+      syncLayoutFromSettingsToActiveProperty(eq, pageNo);
+      const bucket = ensureEquipmentPageBucket(appState.activeProperty.tenken.equipments[eq], pageNo);
+      if (!bucket.annotations.length && Number(pageNo) === 1) {
+        copyBasicEquipmentToWork(eq, pageNo);
+      }
+      applyBoundSourceValuesToProperty(true);
+
+      const pdfSrc = getEffectivePdfSource('work', eq);
+      const pdfPageNo = getEffectivePdfPageNumber('work', eq, pageNo);
+      renderPdfPageToCanvas(pdfSrc, pdfPageNo, 'work-pdf-canvas');
+      selectedFieldByContext.work = null;
+      persistAll();
+      renderAnnotations('work');
+    }
+
+    function reloadSelectedEquipmentFromBasicSettings() {
+      const eq = normalizeEquipmentKey(appState.activeProperty.tenken.activeEquipment);
+      const pageNo = appState.activeProperty.tenken.activePage || '1';
+      if (appState.settings.pdfByEquipment?.[eq]) {
+        appState.activeProperty.tenken.pdfByEquipment[eq] = appState.settings.pdfByEquipment[eq];
+      }
+      copyBasicEquipmentToWork(eq, pageNo);
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      onWorkPageChange();
+      alert(`基本設定の「${eq}（${pageNo}枚目）」配置・流し込み設定・背面PDFを反映しました。`);
+    }
+
+    async function savePropertyPackage(withTimestamp = true) {
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      const hasDir = await ensureBosaiRootIfAvailable();
+      const p = appState.activeProperty;
+      const bldgFolder = getSanitizedPropertyFolderName();
+      const stamp = withTimestamp
+        ? new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
+        : 'latest';
+
+      const bldgExcel = buildExcelBlob([{ ...p.building, 届出住所: p.submitterInfo?.address || '', 届出社名: p.submitterInfo?.company || '', 届出役職: p.submitterInfo?.role || '', 届出氏名: p.submitterInfo?.name || '', 届出電話番号: p.submitterInfo?.phone || '' }], '建物・届出情報');
+      const tenkenRows = [];
+      for (const eq of p.tenken.selectedEquipments || ALL_EQUIPMENTS) {
+        const normEq = normalizeEquipmentKey(eq);
+        const pagesObj = p.tenken.equipments[normEq]?.pages || {};
+        for (const [pageNo, pageData] of Object.entries(pagesObj)) {
+          for (const a of (pageData?.annotations || [])) {
+            tenkenRows.push({
+              点検開始日: p.tenken.inspectionDateStart || p.tenken.inspectionDate || '',
+              点検終了日: p.tenken.inspectionDateEnd || '',
+              点検内容: p.tenken.inspectionKind,
+              設備: normEq,
+              ページ: pageNo,
+              種別: a.type,
+              流し込み元: a.bindKey || '',
+              値: a.value || '',
+              X: a.x,
+              Y: a.y,
+              幅: a.w,
+              高さ: a.h,
+              文字サイズ: a.fontSize || getDefaultFontSize(a.type),
+              線太さ: a.strokeWidth || getDefaultStrokeWidth(a.w, a.h)
+            });
+          }
+        }
+      }
+      const tenkenExcel = buildExcelBlob(tenkenRows, '点検表');
+      const todExcel = buildExcelBlob([p.todokede], '届出');
+
+      const prefix = `${stamp}_${bldgFolder}`;
+      await writeFileToPath([bldgFolder], `${prefix}_建物情報.xlsx`, bldgExcel);
+      await writeFileToPath([bldgFolder], `${prefix}_点検表.xlsx`, tenkenExcel);
+      await writeFileToPath([bldgFolder], `${prefix}_届出.xlsx`, todExcel);
+      await writeFileToPath([bldgFolder], `${prefix}_物件データ.json`, JSON.stringify(p, null, 2));
+
+      if (hasDir && bosaiRootDirHandle) {
+        alert(`「${bosaiRootDirHandle.name} ＞ ${bldgFolder}」フォルダに保存しました。`);
+      } else {
+        alert(`「${bldgFolder}」用の建物情報・点検表・届出・物件JSONを保存しました。`);
+      }
+    }
+
+    async function pickExistingPropertyFolderAPI() {
+      if (!window.showDirectoryPicker) {
+        alert('右隣の「フォルダを挿入（ブラウザ選択）」ボタンをご利用ください。');
+        return;
+      }
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        currentExistingDirHandle = dirHandle;
+        if (dirHandle.name === '防災ネット') {
+          bosaiRootDirHandle = dirHandle;
+          updateBosaiStatusLabel();
+        }
+        let jsonData = null;
+        const foundNames = [];
+        for await (const [name, handle] of dirHandle.entries()) {
+          if (handle.kind === 'file') {
+            foundNames.push(name);
+            if (name.endsWith('.json')) {
+              const file = await handle.getFile();
+              jsonData = JSON.parse(await file.text());
+            }
+          }
+        }
+        applyLoadedPropertyData(jsonData, foundNames);
+      } catch (e) {}
+    }
+
+    function handleExistingFolderInput(ev) {
+      const files = Array.from(ev.target.files || []);
+      if (!files.length) return;
+      const foundNames = files.map(f => f.name);
+      const pdfFile = files.find(f => f.name.toLowerCase().endsWith('.pdf'));
+      if (pdfFile) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const activeEq = normalizeEquipmentKey(appState.activeProperty.tenken.activeEquipment || DEFAULT_EQUIPMENT);
+          appState.activeProperty.tenken.pdfByEquipment[activeEq] = e.target.result;
+          persistAll();
+        };
+        reader.readAsDataURL(pdfFile);
+      }
+      const jsonFile = files.find(f => f.name.endsWith('.json'));
+      if (!jsonFile) {
+        document.getElementById('existing-loaded-files').textContent = `読込ファイル: ${foundNames.join(', ')}（復元用JSONが見つかりませんでした）`;
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          applyLoadedPropertyData(parsed, foundNames);
+        } catch (err) {
+          alert('JSON解析に失敗しました: ' + err.message);
+        }
+      };
+      reader.readAsText(jsonFile);
+    }
+
+    function applyLoadedPropertyData(parsed, fileNames) {
+      if (!parsed || !parsed.building) {
+        alert('物件データの形式が認識できませんでした。');
+        return;
+      }
+      const emptyP = createEmptyProperty();
+      const rawSelEqs = Array.isArray(parsed.tenken?.selectedEquipments) && parsed.tenken.selectedEquipments.length
+        ? parsed.tenken.selectedEquipments.map(normalizeEquipmentKey)
+        : [DEFAULT_EQUIPMENT];
+      const uniqueSelEqs = Array.from(new Set(rawSelEqs));
+      const normActEq = normalizeEquipmentKey(parsed.tenken?.activeEquipment || uniqueSelEqs[0]);
+      const legacyDate = parsed.tenken?.inspectionDate || '';
+
+      appState.activeProperty = {
+        ...emptyP,
+        ...parsed,
+        building: { ...emptyP.building, ...(parsed.building || {}) },
+        submitterInfo: { ...emptyP.submitterInfo, ...(parsed.submitterInfo || {}) },
+        tenken: {
+          ...emptyP.tenken,
+          ...(parsed.tenken || {}),
+          inspectionDateStart: parsed.tenken?.inspectionDateStart ?? legacyDate,
+          inspectionDateEnd: parsed.tenken?.inspectionDateEnd ?? '',
+          selectedEquipments: uniqueSelEqs,
+          activeEquipment: uniqueSelEqs.includes(normActEq) ? normActEq : uniqueSelEqs[0],
+          pdfByEquipment: migrateStoreMap(parsed.tenken?.pdfByEquipment, migrateStoreMap(appState.settings.pdfByEquipment, createEmptyPdfMap())),
+          equipments: migrateStoreMap(parsed.tenken?.equipments, createEmptyEquipmentsStore())
+        },
+        todokede: { ...emptyP.todokede, ...(parsed.todokede || {}) }
+      };
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      document.getElementById('existing-loaded-files').textContent = `読込完了: ${fileNames.join(', ')}`;
+      navigateTo('property-work');
+    }
+
+    function getContextAnnotations(ctx) {
+      if (ctx === 'settings') {
+        const eq = normalizeEquipmentKey(appState.settings.selectedEquipment);
+        const pageNo = appState.settings.selectedPage || '1';
+        return ensureEquipmentPageBucket(appState.settings.equipments[eq], pageNo).annotations;
+      } else {
+        const eq = normalizeEquipmentKey(appState.activeProperty.tenken.activeEquipment);
+        const pageNo = appState.activeProperty.tenken.activePage || '1';
+        return ensureEquipmentPageBucket(appState.activeProperty.tenken.equipments[eq], pageNo).annotations;
+      }
+    }
+
+    function notifySettingsLayoutChanged() {
+      const eq = normalizeEquipmentKey(appState.settings.selectedEquipment);
+      const pageNo = appState.settings.selectedPage || '1';
+      syncLayoutFromSettingsToActiveProperty(eq, pageNo);
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+    }
+
+    function deselectOnBackgroundClick(e, ctx) {
+      if (e.target.id === 'set-sheet-wrapper' || e.target.id === 'work-sheet-wrapper' || e.target.tagName === 'CANVAS') {
+        selectedFieldByContext[ctx] = null;
+        renderAnnotations(ctx);
+      }
+    }
+
+    function addFieldToTarget(ctx, type) {
+      const list = getContextAnnotations(ctx);
+      const id = (type === 'circle' ? 'circle_' : type === 'judge' ? 'judge_' : 'field_')
+        + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+      const w = type === 'circle' ? 36 : type === 'judge' ? 48 : 160;
+      const h = type === 'circle' ? 36 : 24;
+
+      list.push({
+        id,
+        type,
+        bindKey: '',
+        value: type === 'circle' ? '⚪︎' : (type === 'judge' ? 'ー' : ''),
+        x: type === 'circle' ? 360 : (type === 'judge' ? 340 : 120),
+        y: 120 + list.length * 26,
+        w,
+        h,
+        fontSize: getDefaultFontSize(type),
+        strokeWidth: getDefaultStrokeWidth(w, h)
+      });
+      selectedFieldByContext[ctx] = id;
+      if (ctx === 'settings') notifySettingsLayoutChanged();
+      else persistAll();
+      renderAnnotations(ctx);
+    }
+
+    function duplicateSelectedField(ctx) {
+      const selId = selectedFieldByContext[ctx];
+      if (!selId) {
+        alert('複製する枠を選択してください。');
+        return;
+      }
+      const list = getContextAnnotations(ctx);
+      const src = list.find(a => a.id === selId);
+      if (!src) return;
+
+      const newId = (src.type === 'circle' ? 'circle_' : src.type === 'judge' ? 'judge_' : 'field_')
+        + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+      const offsetY = Math.round(src.h || 24);
+      const copy = {
+        ...src,
+        id: newId,
+        x: Math.round(src.x),
+        y: Math.round(src.y + offsetY),
+        fontSize: Number(src.fontSize || getDefaultFontSize(src.type)),
+        strokeWidth: Number(src.strokeWidth || getDefaultStrokeWidth(src.w, src.h))
+      };
+
+      list.push(copy);
+      selectedFieldByContext[ctx] = newId;
+      if (ctx === 'settings') notifySettingsLayoutChanged();
+      else persistAll();
+      renderAnnotations(ctx);
+    }
+
+    function populateInspectorBindPickers(currentBindKey) {
+      const pickerEl = document.getElementById('inspector-bind-picker');
+      const inspSel = document.getElementById('bind-inspector-select');
+      const qualSel = document.getElementById('bind-qual-select');
+      if (!pickerEl || !inspSel || !qualSel) return;
+
+      const parsed = parseInspectorBindKey(currentBindKey);
+      if (!parsed) {
+        pickerEl.classList.add('hidden');
+        return;
+      }
+
+      pickerEl.classList.remove('hidden');
+      const store = normalizeInspectorStore(appState.settings.inspector);
+      const pIdx = Math.min(Math.max(0, parsed.personIdx), Math.max(0, store.inspectors.length - 1));
+
+      inspSel.innerHTML = '';
+      store.inspectors.forEach((p, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = p.name ? `${idx + 1}. ${p.name}` : `点検者 ${idx + 1}（未入力）`;
+        if (idx === pIdx) opt.selected = true;
+        inspSel.appendChild(opt);
+      });
+
+      const person = store.inspectors[pIdx] || createEmptyInspectorPerson();
+      qualSel.innerHTML = '';
+
+      const qualOptions = [
+        { value: 'name', label: `【氏名】${person.name || '未入力'}` }
+      ];
+      person.qualifications.forEach((q, qIdx) => {
+        const prefix = formatQualificationOptionLabel(q, qIdx);
+        qualOptions.push({ value: `qual_${qIdx}::qualName`, label: `${prefix} ＞ 資格名` });
+        qualOptions.push({ value: `qual_${qIdx}::qualNo`, label: `${prefix} ＞ 資格番号` });
+        qualOptions.push({ value: `qual_${qIdx}::governor`, label: `${prefix} ＞ 交付知事` });
+        qualOptions.push({ value: `qual_${qIdx}::issueDate`, label: `${prefix} ＞ 交付年月日` });
+        qualOptions.push({ value: `qual_${qIdx}::coursePlace`, label: `${prefix} ＞ 講習地` });
+        qualOptions.push({ value: `qual_${qIdx}::courseDate`, label: `${prefix} ＞ 講習年月` });
+      });
+      qualOptions.push({ value: 'allQualifications', label: '【全資格まとめ】' });
+
+      const currentSubKey = parsed.fieldType.startsWith('qual_')
+        ? `${parsed.fieldType}::qualName`
+        : (parsed.fieldType || 'qual_0::qualName');
+
+      for (const qOpt of qualOptions) {
+        const opt = document.createElement('option');
+        opt.value = qOpt.value;
+        opt.textContent = qOpt.label;
+        if (qOpt.value === currentSubKey) opt.selected = true;
+        qualSel.appendChild(opt);
+      }
+      if (!qualSel.value && qualOptions.length) {
+        qualSel.value = qualOptions[0].value;
+      }
+    }
+
+    function onBindKeySelectChange() {
+      const list = getContextAnnotations('settings');
+      const item = list.find(a => a.id === selectedFieldByContext.settings);
+      if (!item) return;
+
+      const selectedVal = document.getElementById('coord-bind-key').value || '';
+      if (selectedVal === 'inspector.select') {
+        const store = normalizeInspectorStore(appState.settings.inspector);
+        const pIdx = store.activeIndex || 0;
+        item.bindKey = buildInspectorBindKey(pIdx, 'qual_0::qualName');
+      } else {
+        item.bindKey = selectedVal;
+      }
+
+      if (item.bindKey && item.type !== 'circle') {
+        item.value = resolveBindKeyValue(item.bindKey);
+      }
+      notifySettingsLayoutChanged();
+      renderAnnotations('settings');
+    }
+
+    function onBindInspectorOrQualChange() {
+      const list = getContextAnnotations('settings');
+      const item = list.find(a => a.id === selectedFieldByContext.settings);
+      if (!item) return;
+
+      const pIdx = Number(document.getElementById('bind-inspector-select')?.value || 0);
+      const qSub = document.getElementById('bind-qual-select')?.value || 'qual_0::qualName';
+      item.bindKey = buildInspectorBindKey(pIdx, qSub);
+
+      if (item.bindKey && item.type !== 'circle') {
+        item.value = resolveBindKeyValue(item.bindKey);
+      }
+      notifySettingsLayoutChanged();
+      renderAnnotations('settings');
+    }
+
+    function applyCoordInputs(ctx) {
+      const list = getContextAnnotations(ctx);
+      const item = list.find(a => a.id === selectedFieldByContext[ctx]);
+      if (!item) return;
+      item.x = Math.max(0, Number(document.getElementById('coord-x').value || 0));
+      item.y = Math.max(0, Number(document.getElementById('coord-y').value || 0));
+      item.w = Math.max(12, Number(document.getElementById('coord-w').value || (item.type === 'circle' ? 36 : 120)));
+      item.h = Math.max(12, Number(document.getElementById('coord-h').value || (item.type === 'circle' ? 36 : 24)));
+      item.fontSize = Math.min(48, Math.max(8, Number(document.getElementById('coord-font').value || getDefaultFontSize(item.type))));
+      const strokeInp = document.getElementById('coord-stroke');
+      if (strokeInp && item.type === 'circle') {
+        item.strokeWidth = Math.min(12, Math.max(1, Number(strokeInp.value || getDefaultStrokeWidth(item.w, item.h))));
+      }
+      if (ctx === 'settings') notifySettingsLayoutChanged();
+      else persistAll();
+      renderAnnotations(ctx);
+    }
+
+    function syncCoordInputs(ctx) {
+      if (ctx !== 'settings') return;
+      const list = getContextAnnotations('settings');
+      const item = list.find(a => a.id === selectedFieldByContext.settings);
+      const xEl = document.getElementById('coord-x');
+      const yEl = document.getElementById('coord-y');
+      const wEl = document.getElementById('coord-w');
+      const hEl = document.getElementById('coord-h');
+      const fEl = document.getElementById('coord-font');
+      const fontWrap = document.getElementById('coord-font-wrap');
+      const strokeWrap = document.getElementById('coord-stroke-wrap');
+      const strokeEl = document.getElementById('coord-stroke');
+      const bindWrap = document.getElementById('coord-bind-wrap');
+      const bEl = document.getElementById('coord-bind-key');
+
+      if (!item) {
+        xEl.value = ''; yEl.value = ''; wEl.value = ''; hEl.value = ''; fEl.value = ''; bEl.value = '';
+        if (strokeEl) strokeEl.value = '';
+        populateInspectorBindPickers('');
+        return;
+      }
+
+      xEl.value = Math.round(item.x);
+      yEl.value = Math.round(item.y);
+      wEl.value = Math.round(item.w);
+      hEl.value = Math.round(item.h);
+      fEl.value = Number(item.fontSize || getDefaultFontSize(item.type));
+
+      const isCircle = item.type === 'circle';
+      if (fontWrap) fontWrap.classList.toggle('hidden', isCircle);
+      if (strokeWrap) strokeWrap.classList.toggle('hidden', !isCircle);
+      if (strokeEl) strokeEl.value = Number(item.strokeWidth || getDefaultStrokeWidth(item.w, item.h));
+      if (bindWrap) bindWrap.classList.toggle('hidden', isCircle);
+
+      const normBind = normalizeBindKey(item.bindKey);
+      if (normBind.startsWith('inspector.select::')) {
+        bEl.value = 'inspector.select';
+        populateInspectorBindPickers(normBind);
+      } else {
+        bEl.value = normBind;
+        populateInspectorBindPickers('');
+      }
+    }
+
+    function alignJudgesToSelectedX(ctx) {
+      const list = getContextAnnotations(ctx);
+      const base = list.find(a => a.id === selectedFieldByContext[ctx]);
+      if (!base) return;
+      for (const item of list) {
+        if (item.type === 'judge' || item.type === 'circle') item.x = base.x;
+      }
+      if (ctx === 'settings') notifySettingsLayoutChanged();
+      else persistAll();
+      renderAnnotations(ctx);
+    }
+
+    function deleteSelectedField(ctx) {
+      const id = selectedFieldByContext[ctx];
+      if (!id) return;
+      const list = getContextAnnotations(ctx);
+      const idx = list.findIndex(a => a.id === id);
+      if (idx >= 0) list.splice(idx, 1);
+      selectedFieldByContext[ctx] = null;
+      if (ctx === 'settings') notifySettingsLayoutChanged();
+      else persistAll();
+      renderAnnotations(ctx);
+    }
+
+    function createCircleSvgElement(w, h, strokeWidth, extraClass = '') {
+      const width = Math.max(12, Number(w || 36));
+      const height = Math.max(12, Number(h || 36));
+      const sw = Number(strokeWidth || getDefaultStrokeWidth(width, height));
+      const pad = sw / 2 + 1;
+      const rx = Math.max(2, width / 2 - pad);
+      const ry = Math.max(2, height / 2 - pad);
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', '100%');
+      if (extraClass) svg.setAttribute('class', extraClass);
+      svg.style.display = 'block';
+      svg.style.overflow = 'visible';
+
+      const ellipse = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+      ellipse.setAttribute('cx', String(width / 2));
+      ellipse.setAttribute('cy', String(height / 2));
+      ellipse.setAttribute('rx', String(rx));
+      ellipse.setAttribute('ry', String(ry));
+      ellipse.setAttribute('fill', 'none');
+      ellipse.setAttribute('stroke', '#0f172a');
+      ellipse.setAttribute('stroke-width', String(sw));
+      svg.appendChild(ellipse);
+
+      return svg;
+    }
+
+    function renderAnnotations(ctx) {
+      const wrapperId = ctx === 'settings' ? 'set-sheet-wrapper' : 'work-sheet-wrapper';
+      const layerId = ctx === 'settings' ? 'set-annotation-layer' : 'work-annotation-layer';
+      const wrapperEl = document.getElementById(wrapperId);
+      const layer = document.getElementById(layerId);
+      if (!wrapperEl || !layer) return;
+
+      const list = getContextAnnotations(ctx);
+      layer.innerHTML = '';
+
+      for (const item of list) {
+        const isSel = item.id === selectedFieldByContext[ctx];
+        const isCircle = item.type === 'circle';
+        const baseFs = Number(item.fontSize || getDefaultFontSize(item.type));
+        const fs = item.type === 'judge'
+          ? getEffectiveJudgeFontSize(baseFs, item.value)
+          : baseFs;
+
+        const box = document.createElement('div');
+        box.className = 'insp-basic-field-box';
+        box.style.position = 'absolute';
+        box.style.left = `${item.x}px`;
+        box.style.top = `${item.y}px`;
+        box.style.width = `${item.w}px`;
+        box.style.height = `${item.h}px`;
+        box.style.zIndex = isSel ? '30' : '20';
+        box.style.pointerEvents = 'auto';
+        box.style.border = isSel
+          ? '2px solid #2563eb'
+          : (isCircle ? '1px dashed rgba(2, 132, 199, 0.55)' : (item.bindKey ? '1px solid #0284c7' : '1px dashed #64748b'));
+        box.style.background = isSel
+          ? 'rgba(219, 234, 254, 0.55)'
+          : (isCircle ? 'transparent' : (item.bindKey ? 'rgba(224, 242, 254, 0.72)' : 'rgba(248, 250, 252, 0.72)'));
+        box.style.display = 'flex';
+        box.style.alignItems = 'center';
+        box.style.boxSizing = 'border-box';
+
+        if (isSel) {
+          const handle = document.createElement('div');
+          handle.className = 'insp-drag-handle';
+          handle.textContent = '✥';
+          handle.title = 'ドラッグで移動';
+          handle.style.position = isCircle ? 'absolute' : 'static';
+          handle.style.left = isCircle ? '-20px' : 'auto';
+          handle.style.top = isCircle ? '-16px' : 'auto';
+          handle.style.cursor = 'move';
+          handle.style.touchAction = 'none';
+          handle.style.padding = '0 4px';
+          handle.style.fontSize = '13px';
+          handle.style.fontWeight = '700';
+          handle.style.color = '#1d4ed8';
+          handle.style.userSelect = 'none';
+          handle.style.background = isCircle ? 'rgba(255,255,255,0.9)' : 'transparent';
+          handle.style.borderRadius = '4px';
+
+          handle.onpointerdown = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const s = scaleByContext[ctx] || 1;
+            const rect = wrapperEl.getBoundingClientRect();
+            const startPointerX = (e.clientX - rect.left) / s;
+            const startPointerY = (e.clientY - rect.top) / s;
+            const offsetX = startPointerX - item.x;
+            const offsetY = startPointerY - item.y;
+
+            const onMove = (ev) => {
+              const currentRect = wrapperEl.getBoundingClientRect();
+              const curX = (ev.clientX - currentRect.left) / s;
+              const curY = (ev.clientY - currentRect.top) / s;
+              item.x = Math.max(0, Math.round(curX - offsetX));
+              item.y = Math.max(0, Math.round(curY - offsetY));
+              box.style.left = `${item.x}px`;
+              box.style.top = `${item.y}px`;
+              syncCoordInputs(ctx);
+            };
+
+            const onUp = () => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              if (ctx === 'settings') notifySettingsLayoutChanged();
+              else persistAll();
+            };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          };
+          box.appendChild(handle);
+        }
+
+        if (isCircle) {
+          const sw = Number(item.strokeWidth || getDefaultStrokeWidth(item.w, item.h));
+          const circleSvg = createCircleSvgElement(item.w, item.h, sw, 'circle-shape-svg');
+
+          circleSvg.style.cursor = 'pointer';
+          circleSvg.onmousedown = () => {
+            if (selectedFieldByContext[ctx] !== item.id) {
+              selectedFieldByContext[ctx] = item.id;
+              renderAnnotations(ctx);
+            } else {
+              syncCoordInputs(ctx);
+            }
+          };
+
+          box.appendChild(circleSvg);
+
+          if (isSel) {
+            const resizeHandle = document.createElement('div');
+            resizeHandle.className = 'insp-resize-handle';
+            resizeHandle.title = 'ドラッグで大きさを変更';
+            resizeHandle.style.position = 'absolute';
+            resizeHandle.style.right = '-6px';
+            resizeHandle.style.bottom = '-6px';
+            resizeHandle.style.width = '12px';
+            resizeHandle.style.height = '12px';
+            resizeHandle.style.background = '#2563eb';
+            resizeHandle.style.border = '2px solid #ffffff';
+            resizeHandle.style.borderRadius = '9999px';
+            resizeHandle.style.cursor = 'nwse-resize';
+            resizeHandle.style.touchAction = 'none';
+
+            resizeHandle.onpointerdown = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+
+              const s = scaleByContext[ctx] || 1;
+              const rect = wrapperEl.getBoundingClientRect();
+              const startX = (e.clientX - rect.left) / s;
+              const startY = (e.clientY - rect.top) / s;
+              const startW = item.w;
+              const startH = item.h;
+
+              const onMove = (ev) => {
+                const curRect = wrapperEl.getBoundingClientRect();
+                const curX = (ev.clientX - curRect.left) / s;
+                const curY = (ev.clientY - curRect.top) / s;
+                item.w = Math.max(14, Math.round(startW + (curX - startX)));
+                item.h = Math.max(14, Math.round(startH + (curY - startY)));
+                box.style.width = `${item.w}px`;
+                box.style.height = `${item.h}px`;
+
+                const nextSw = Number(item.strokeWidth || getDefaultStrokeWidth(item.w, item.h));
+                const nextSvg = createCircleSvgElement(item.w, item.h, nextSw, 'circle-shape-svg');
+                nextSvg.style.cursor = 'pointer';
+                const oldSvg = box.querySelector('.circle-shape-svg');
+                if (oldSvg) oldSvg.replaceWith(nextSvg);
+                syncCoordInputs(ctx);
+              };
+
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                if (ctx === 'settings') notifySettingsLayoutChanged();
+                else persistAll();
+              };
+
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            };
+
+            box.appendChild(resizeHandle);
+          }
+
+          layer.appendChild(box);
+          continue;
+        }
+
+        const printSpan = document.createElement('span');
+        printSpan.className = item.type === 'judge' ? 'print-only-text judge-symbol-text' : 'print-only-text';
+        printSpan.style.fontSize = `${fs}px`;
+        printSpan.style.justifyContent = item.type === 'judge' ? 'center' : 'flex-start';
+        printSpan.style.fontWeight = item.type === 'judge' ? '700' : '400';
+        printSpan.textContent = item.value || (item.type === 'judge' ? 'ー' : '');
+        box.appendChild(printSpan);
+
+        if (item.type === 'judge') {
+          const sel = document.createElement('select');
+          sel.className = 'judge-symbol-text';
+          sel.style.width = '100%';
+          sel.style.height = '100%';
+          sel.style.border = 'none';
+          sel.style.background = 'transparent';
+          sel.style.fontWeight = '700';
+          sel.style.fontSize = `${fs}px`;
+          for (const optVal of ['ー', '◯', '×', '/', '※']) {
+            const opt = document.createElement('option');
+            opt.value = optVal;
+            opt.textContent = optVal;
+            opt.style.fontSize = `${getEffectiveJudgeFontSize(baseFs, optVal)}px`;
+            if ((item.value || 'ー') === optVal) opt.selected = true;
+            sel.appendChild(opt);
+          }
+          sel.onfocus = () => {
+            if (selectedFieldByContext[ctx] !== item.id) {
+              selectedFieldByContext[ctx] = item.id;
+              renderAnnotations(ctx);
+            } else {
+              syncCoordInputs(ctx);
+            }
+          };
+          sel.onchange = () => {
+            item.value = sel.value;
+            const updatedFs = getEffectiveJudgeFontSize(baseFs, sel.value);
+            sel.style.fontSize = `${updatedFs}px`;
+            printSpan.style.fontSize = `${updatedFs}px`;
+            printSpan.textContent = sel.value;
+            persistAll();
+          };
+          box.appendChild(sel);
+        } else {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = item.value || '';
+          inp.style.width = '100%';
+          inp.style.height = '100%';
+          inp.style.border = 'none';
+          inp.style.background = 'transparent';
+          inp.style.fontSize = `${fs}px`;
+          inp.style.padding = '0 4px';
+          inp.onfocus = () => {
+            if (selectedFieldByContext[ctx] !== item.id) {
+              selectedFieldByContext[ctx] = item.id;
+              renderAnnotations(ctx);
+            } else {
+              syncCoordInputs(ctx);
+            }
+          };
+          inp.oninput = () => { item.value = inp.value; printSpan.textContent = inp.value; persistAll(); };
+          box.appendChild(inp);
+        }
+
+        layer.appendChild(box);
+      }
+      syncCoordInputs(ctx);
+    }
+
+    populateEquipmentSelects();
+    restoreAll();
+    syncZoomSelects();
+    navigateTo('home');
+  </script>
+</body>
+</html>
