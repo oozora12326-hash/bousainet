@@ -1,556 +1,447 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>消火器具点検票（別記様式第1）入力ツール</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-  <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>消防設備点検・防災業務 ポータル</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Meiryo", sans-serif;
+    :root {
+      --bg-color: #f4f6f9;
+      --card-bg: #ffffff;
+      --text-main: #1e293b;
+      --text-sub: #64748b;
+      --border-radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
       margin: 0;
-      padding: 16px;
-      background: #eef1f5;
-      color: #222;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
     }
-    h1 { font-size: 1.2rem; margin: 0 0 12px; }
-    .layout {
-      display: grid;
-      grid-template-columns: 420px 1fr;
-      gap: 16px;
-      align-items: start;
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding-bottom: 40px;
     }
-    @media (max-width: 1024px) {
-      .layout { grid-template-columns: 1fr; }
-    }
-    .panel {
-      background: #fff;
-      border-radius: 10px;
-      padding: 14px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    }
-    .top-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-    .tabs {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-    .tab-btn {
-      flex: 1;
-      padding: 8px;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      border-radius: 6px;
-      cursor: pointer;
-      font-weight: bold;
-    }
-    .tab-btn.active {
-      background: #1d4ed8;
-      color: #fff;
-      border-color: #1d4ed8;
-    }
-    .page-section { display: none; }
-    .page-section.active { display: block; }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px 10px;
-      margin-bottom: 12px;
-    }
-    .field { display: flex; flex-direction: column; gap: 3px; }
-    .field.full { grid-column: 1 / -1; }
-    label { font-size: 0.78rem; font-weight: bold; color: #475569; }
-    input[type="text"], input[type="number"], select {
-      width: 100%;
-      padding: 6px 8px;
-      border: 1px solid #cbd5e1;
-      border-radius: 5px;
-      font-size: 0.9rem;
-    }
-    .inline-row { display: flex; gap: 4px; align-items: center; }
-    .mini-btn {
-      padding: 5px 8px;
-      border: 1px solid #94a3b8;
-      background: #f1f5f9;
-      border-radius: 5px;
-      cursor: pointer;
-      font-size: 0.8rem;
-      white-space: nowrap;
-    }
-    .mini-btn:hover { background: #e2e8f0; }
-    .primary-btn {
-      width: 100%;
-      padding: 10px 14px;
-      background: #0f766e;
-      color: #fff;
-      border: none;
-      border-radius: 7px;
-      font-size: 0.95rem;
-      font-weight: bold;
-      cursor: pointer;
-      margin-top: 8px;
-    }
-    .primary-btn:disabled { background: #94a3b8; cursor: not-allowed; }
-    .sub-heading {
-      font-size: 0.88rem;
-      font-weight: bold;
-      margin: 12px 0 6px;
-      padding-bottom: 4px;
+
+    /* ヘッダー */
+    header {
+      background-color: #ffffff;
+      padding: 16px 20px;
       border-bottom: 1px solid #e2e8f0;
-    }
-    .item-row {
-      display: grid;
-      grid-template-columns: 1.5fr 0.7fr 0.7fr 1.1fr;
-      gap: 6px;
-      align-items: center;
-      margin-bottom: 6px;
-      font-size: 0.82rem;
-    }
-    .preview-toolbar {
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      font-size: 0.85rem;
+      position: sticky;
+      top: 0;
+      z-index: 100;
     }
-    .canvas-wrap {
-      position: relative;
-      display: inline-block;
+
+    .header-title h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+
+    .header-title p {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    .settings-btn {
+      background-color: #f8fafc;
       border: 1px solid #cbd5e1;
-      background: #fff;
-      max-width: 100%;
-      overflow: auto;
+      border-radius: 20px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background-color 0.2s;
     }
-    canvas { display: block; cursor: crosshair; }
-    .marker {
-      position: absolute;
-      width: 8px;
-      height: 8px;
-      background: #dc2626;
-      border-radius: 50%;
-      transform: translate(-50%, -50%);
-      pointer-events: none;
+
+    .settings-btn:active {
+      background-color: #e2e8f0;
+    }
+
+    /* メインコンテナ */
+    main {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* セクション枠 */
+    .section-box {
+      background-color: var(--card-bg);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 14px;
+      padding-left: 4px;
+    }
+
+    /* アプリ起動カードリスト */
+    .card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .app-card {
+      display: block;
+      text-decoration: none;
+      border-radius: var(--border-radius);
+      padding: 18px 20px;
+      border: 1.5px solid #e2e8f0;
+      background-color: #ffffff;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .app-card:active {
+      transform: scale(0.98);
+    }
+
+    .app-icon {
+      font-size: 26px;
+      margin-bottom: 8px;
+      display: inline-block;
+    }
+
+    .app-name {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    .app-desc {
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+
+    /* カードごとのパステルカラーテーマ（参考画像準拠） */
+    .theme-blue {
+      background-color: #f8fbff;
+      border-color: #bfdbfe;
+    }
+    .theme-indigo {
+      background-color: #f8f9ff;
+      border-color: #c7d2fe;
+    }
+    .theme-purple {
+      background-color: #faf8ff;
+      border-color: #ddd6fe;
+    }
+    .theme-yellow {
+      background-color: #fffdf5;
+      border-color: #fde68a;
+    }
+    .theme-green {
+      background-color: #f6fdf9;
+      border-color: #bbf7d0;
+    }
+    .theme-cyan {
+      background-color: #f5fcff;
+      border-color: #bae6fd;
+    }
+    .theme-pink {
+      background-color: #fff7f8;
+      border-color: #fecdd3;
+    }
+
+    /* モーダル（リンク先URL設定用） */
+    .modal-overlay {
       display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
     }
-    .coord-box {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 6px;
-      padding: 8px;
-      margin-top: 10px;
-      font-size: 0.82rem;
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background: #ffffff;
+      border-radius: 20px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .form-group input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btn-save {
+      background-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .btn-cancel {
+      background-color: #f1f5f9;
+      color: #475569;
+    }
+
+    .btn-reset {
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 12px;
+      text-decoration: underline;
+      cursor: pointer;
+      margin-top: 12px;
+      display: block;
+      width: 100%;
+      text-align: center;
     }
   </style>
 </head>
 <body>
-  <h1>消火器具点検票（別記様式第1）入力ツール</h1>
 
-  <div class="panel top-bar">
-    <div>
-      <label for="pdfFile">元PDF（tenkenhyou01.pdf）を選択：</label>
-      <input type="file" id="pdfFile" accept="application/pdf" />
+  <header>
+    <div class="header-title">
+      <h1>消防設備点検・防災業務 ポータル</h1>
+      <p>タッチ操作で各機能へ移動</p>
     </div>
-    <div>
-      <label for="fontSize">文字サイズ(pt)：</label>
-      <input type="number" id="fontSize" value="9" min="5" max="24" step="0.5" style="width: 75px;" />
-    </div>
-  </div>
+    <button class="settings-btn" onclick="openSettings()">🔗 リンク設定</button>
+  </header>
 
-  <div class="layout">
-    <!-- 左：入力フォーム -->
-    <div class="panel">
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="page1">その1（1ページ目）</button>
-        <button class="tab-btn" data-tab="page2">その2（2ページ目）</button>
+  <main>
+    <!-- 事務セクション -->
+    <section class="section-box">
+      <div class="section-title">〜事務〜</div>
+      <div class="card-list">
+        <a href="./点検表.html" data-key="tenken" class="app-card theme-blue">
+          <span class="app-icon">🏢</span>
+          <div class="app-name">点検表・届出作成</div>
+          <div class="app-desc">消防用設備等点検結果報告書・各種届出書作成</div>
+        </a>
+
+        <a href="./見積.html" data-key="mitsumori" class="app-card theme-indigo">
+          <span class="app-icon">💴</span>
+          <div class="app-name">見積書作成</div>
+          <div class="app-desc">点検・工事・改修見積書の作成・PDF出力</div>
+        </a>
+
+        <a href="./yotei.html" data-key="yotei" class="app-card theme-purple">
+          <span class="app-icon">📅</span>
+          <div class="app-name">予定管理</div>
+          <div class="app-desc">点検カレンダー・担当者・作業員アサイン</div>
+        </a>
+
+        <a href="./huzai.html" data-key="huzai" class="app-card theme-yellow">
+          <span class="app-icon">📝</span>
+          <div class="app-name">不在連絡管理</div>
+          <div class="app-desc">希望時間登録・印取り表・電子サイン・QR</div>
+        </a>
       </div>
+    </section>
 
-      <!-- その1 -->
-      <div id="page1" class="page-section active">
-        <div class="form-grid">
-          <div class="field full">
-            <label>名称</label>
-            <input type="text" id="p1_name" placeholder="例：〇〇ビル" />
-          </div>
-          <div class="field full">
-            <label>所在</label>
-            <input type="text" id="p1_location" placeholder="例：兵庫県尼崎市..." />
-          </div>
-          <div class="field">
-            <label>防火管理者</label>
-            <input type="text" id="p1_manager" />
-          </div>
-          <div class="field">
-            <label>立会者</label>
-            <input type="text" id="p1_witness" />
-          </div>
-          <div class="field">
-            <label>点検種別（機器点検）</label>
-            <div class="inline-row">
-              <input type="text" id="p1_kind" placeholder="○" />
-              <button type="button" class="mini-btn" onclick="setVal('p1_kind', '○')">○</button>
-            </div>
-          </div>
-          <div class="field">
-            <label>点検年月日</label>
-            <input type="text" id="p1_date" placeholder="令和8年12月2日" />
-          </div>
-          <div class="field">
-            <label>点検者 氏名</label>
-            <input type="text" id="p1_inspector" />
-          </div>
-          <div class="field">
-            <label>点検者 社名・所属</label>
-            <input type="text" id="p1_company" />
-          </div>
-          <div class="field">
-            <label>住所</label>
-            <input type="text" id="p1_address" />
-          </div>
-          <div class="field">
-            <label>TEL</label>
-            <input type="text" id="p1_tel" />
-          </div>
-        </div>
+    <!-- 現場セクション -->
+    <section class="section-box">
+      <div class="section-title">〜現場〜</div>
+      <div class="card-list">
+        <a href="./zumen.html" data-key="zumen" class="app-card theme-green">
+          <span class="app-icon">✏️</span>
+          <div class="app-name">簡単図面作成</div>
+          <div class="app-desc">図形認識・消防/建築記号スタンプ・PNG/PDF出力</div>
+        </a>
 
-        <div class="sub-heading">点検結果（主要行・種別A〜F）</div>
-        <div class="item-row" style="font-weight:bold; color:#475569;">
-          <span>項目</span><span>種別(A-F)</span><span>判定</span><span>不良内容 / 措置</span>
-        </div>
+        <a href="./kyouyuu.html" data-key="kyouyuu" class="app-card theme-cyan">
+          <span class="app-icon">📁</span>
+          <div class="app-name">データ共有</div>
+          <div class="app-desc">階層フォルダ・PDF/図面ビューア・手書き注釈</div>
+        </a>
 
-        <div class="item-row">
-          <span>設置場所</span>
-          <input type="text" id="p1_loc_type" placeholder="A" />
-          <div class="inline-row">
-            <input type="text" id="p1_loc_judge" />
-            <button type="button" class="mini-btn" onclick="setVal('p1_loc_judge', '○')">○</button>
-          </div>
-          <input type="text" id="p1_loc_note" placeholder="不良・措置" />
-        </div>
-
-        <div class="item-row">
-          <span>設置間隔</span>
-          <input type="text" id="p1_int_type" placeholder="A" />
-          <div class="inline-row">
-            <input type="text" id="p1_int_judge" />
-            <button type="button" class="mini-btn" onclick="setVal('p1_int_judge', '○')">○</button>
-          </div>
-          <input type="text" id="p1_int_note" placeholder="不良・措置" />
-        </div>
-
-        <div class="item-row">
-          <span>適応性</span>
-          <input type="text" id="p1_ada_type" placeholder="A" />
-          <div class="inline-row">
-            <input type="text" id="p1_ada_judge" />
-            <button type="button" class="mini-btn" onclick="setVal('p1_ada_judge', '○')">○</button>
-          </div>
-          <input type="text" id="p1_ada_note" placeholder="不良・措置" />
-        </div>
-
-        <div class="item-row">
-          <span>表示・標識</span>
-          <input type="text" id="p1_sgn_type" placeholder="A" />
-          <div class="inline-row">
-            <input type="text" id="p1_sgn_judge" />
-            <button type="button" class="mini-btn" onclick="setVal('p1_sgn_judge', '○')">○</button>
-          </div>
-          <input type="text" id="p1_sgn_note" placeholder="不良・措置" />
-        </div>
-
-        <div class="item-row">
-          <span>消火器外形</span>
-          <input type="text" id="p1_ext_type" placeholder="A" />
-          <div class="inline-row">
-            <input type="text" id="p1_ext_judge" />
-            <button type="button" class="mini-btn" onclick="setVal('p1_ext_judge', '○')">○</button>
-          </div>
-          <input type="text" id="p1_ext_note" placeholder="不良・措置" />
-        </div>
+        <a href="./setubi.html" data-key="setubi" class="app-card theme-pink">
+          <span class="app-icon">🧮</span>
+          <div class="app-name">必要設備算出</div>
+          <div class="app-desc">消防法設置基準判定・図面AI解析・材料費積算</div>
+        </a>
       </div>
+    </section>
+  </main>
 
-      <!-- その2 -->
-      <div id="page2" class="page-section">
-        <div class="sub-heading">消火器具（その2）集計（1行目サンプル）</div>
-        <div class="form-grid">
-          <div class="field">
-            <label>器種名</label>
-            <input type="text" id="p2_kind_name" placeholder="粉末消火器" />
-          </div>
-          <div class="field">
-            <label>設置数</label>
-            <input type="text" id="p2_install_cnt" />
-          </div>
-          <div class="field">
-            <label>点検数</label>
-            <input type="text" id="p2_inspect_cnt" />
-          </div>
-          <div class="field">
-            <label>合格数</label>
-            <input type="text" id="p2_pass_cnt" />
-          </div>
-          <div class="field">
-            <label>要修理数</label>
-            <input type="text" id="p2_repair_cnt" />
-          </div>
-          <div class="field">
-            <label>廃棄数</label>
-            <input type="text" id="p2_scrap_cnt" />
-          </div>
-          <div class="field full">
-            <label>備考</label>
-            <input type="text" id="p2_remarks" />
-          </div>
-        </div>
+  <!-- リンク設定モーダル -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>リンク先ファイル名・URL設定</h2>
       </div>
-
-      <button id="exportBtn" class="primary-btn" disabled>テキストを埋め込んでPDFを保存</button>
-
-      <div class="coord-box">
-        <strong>座標確認（プレビューをクリック）：</strong><br />
-        ページ: <span id="clickedPage">-</span> /
-        X: <span id="clickedX">-</span> pt /
-        Y: <span id="clickedY">-</span> pt
+      <div id="settingsForm"></div>
+      <div class="modal-actions">
+        <button class="btn btn-cancel" onclick="closeSettings()">キャンセル</button>
+        <button class="btn btn-save" onclick="saveSettings()">保存する</button>
       </div>
-    </div>
-
-    <!-- 右：PDFプレビュー -->
-    <div class="panel">
-      <div class="preview-toolbar">
-        <span><strong>プレビュー表示</strong>（クリックでPDF座標を計測できます）</span>
-        <div>
-          <button type="button" class="mini-btn" id="prevPageBtn">前ページ</button>
-          <span id="pageIndicator">1 / 2</span>
-          <button type="button" class="mini-btn" id="nextPageBtn">次ページ</button>
-        </div>
-      </div>
-      <div class="canvas-wrap">
-        <canvas id="pdfCanvas"></canvas>
-        <div id="marker" class="marker"></div>
-      </div>
+      <button class="btn-reset" onclick="resetSettings()">初期値（デフォルトのファイル名）に戻す</button>
     </div>
   </div>
 
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-    /**
-     * 各入力欄のPDF座標（単位: pt, 左下原点）
-     * 実際のPDFに合わせて数値を調整してください。
-     */
-    const FIELD_COORDS = {
-      page1: {
-        p1_name:      { x: 110, y: 745 },
-        p1_location:  { x: 110, y: 722 },
-        p1_manager:   { x: 380, y: 745 },
-        p1_witness:   { x: 380, y: 722 },
-        p1_kind:      { x: 150, y: 695 },
-        p1_date:      { x: 330, y: 695 },
-        p1_inspector: { x: 110, y: 668 },
-        p1_company:   { x: 330, y: 668 },
-        p1_address:   { x: 110, y: 645 },
-        p1_tel:       { x: 380, y: 645 },
-
-        // 点検結果の目安座標（種別 / 判定 / 不良・措置）
-        p1_loc_type:  { x: 215, y: 565 },
-        p1_loc_judge: { x: 315, y: 565 },
-        p1_loc_note:  { x: 380, y: 565 },
-
-        p1_int_type:  { x: 215, y: 545 },
-        p1_int_judge: { x: 315, y: 545 },
-        p1_int_note:  { x: 380, y: 545 },
-
-        p1_ada_type:  { x: 215, y: 525 },
-        p1_ada_judge: { x: 315, y: 525 },
-        p1_ada_note:  { x: 380, y: 525 },
-
-        p1_sgn_type:  { x: 215, y: 505 },
-        p1_sgn_judge: { x: 315, y: 505 },
-        p1_sgn_note:  { x: 380, y: 505 },
-
-        p1_ext_type:  { x: 215, y: 245 },
-        p1_ext_judge: { x: 315, y: 245 },
-        p1_ext_note:  { x: 380, y: 245 },
-      },
-      page2: {
-        p2_kind_name:   { x: 85,  y: 340 },
-        p2_install_cnt: { x: 205, y: 340 },
-        p2_inspect_cnt: { x: 250, y: 340 },
-        p2_pass_cnt:    { x: 295, y: 340 },
-        p2_repair_cnt:  { x: 340, y: 340 },
-        p2_scrap_cnt:   { x: 385, y: 340 },
-        p2_remarks:     { x: 440, y: 340 },
-      }
+    // デフォルトのリンク先定義
+    const DEFAULT_LINKS = {
+      tenken:    { label: "点検表・届出作成", url: "./点検表.html" },
+      mitsumori: { label: "見積書作成",       url: "./見積.html" },
+      yotei:     { label: "予定管理",         url: "./yotei.html" },
+      huzai:     { label: "不在連絡管理",     url: "./huzai.html" },
+      zumen:     { label: "簡単図面作成",     url: "./zumen.html" },
+      kyouyuu:   { label: "データ共有",       url: "./kyouyuu.html" },
+      setubi:    { label: "必要設備算出",     url: "./setubi.html" }
     };
 
-    const pdfFileInput = document.getElementById('pdfFile');
-    const fontSizeInput = document.getElementById('fontSize');
-    const exportBtn = document.getElementById('exportBtn');
-    const canvas = document.getElementById('pdfCanvas');
-    const ctx = canvas.getContext('2d');
-    const marker = document.getElementById('marker');
-    const pageIndicator = document.getElementById('pageIndicator');
+    const STORAGE_KEY = "bousai_portal_links_v1";
 
-    let originalPdfBytes = null;
-    let pdfjsDoc = null;
-    let currentPageNum = 1;
-    let totalPages = 1;
-    let currentPdfPageWidth = 0;
-    let currentPdfPageHeight = 0;
-
-    function setVal(id, val) {
-      document.getElementById(id).value = val;
+    // 保存済みリンクの読み込み
+    function getLinks() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return { ...DEFAULT_LINKS };
+      try {
+        const parsed = JSON.parse(saved);
+        const merged = {};
+        for (const key in DEFAULT_LINKS) {
+          merged[key] = {
+            label: DEFAULT_LINKS[key].label,
+            url: parsed[key] || DEFAULT_LINKS[key].url
+          };
+        }
+        return merged;
+      } catch (e) {
+        return { ...DEFAULT_LINKS };
+      }
     }
 
-    // タブ切り替え（フォーム＋対応ページへ移動）
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-        document.querySelectorAll('.page-section').forEach((s) => s.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(btn.dataset.tab).classList.add('active');
-
-        const targetPage = btn.dataset.tab === 'page1' ? 1 : 2;
-        if (pdfjsDoc && targetPage <= totalPages) {
-          currentPageNum = targetPage;
-          await renderPage(currentPageNum);
+    // 画面上のカードにリンクを反映
+    function applyLinks() {
+      const links = getLinks();
+      document.querySelectorAll(".app-card").forEach(card => {
+        const key = card.getAttribute("data-key");
+        if (links[key]) {
+          card.setAttribute("href", links[key].url);
         }
       });
-    });
-
-    // PDF読み込み
-    pdfFileInput.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      originalPdfBytes = await file.arrayBuffer();
-      const loadingTask = pdfjsLib.getDocument({ data: originalPdfBytes.slice(0) });
-      pdfjsDoc = await loadingTask.promise;
-      totalPages = pdfjsDoc.numPages;
-      currentPageNum = 1;
-
-      await renderPage(currentPageNum);
-      exportBtn.disabled = false;
-    });
-
-    async function renderPage(pageNum) {
-      if (!pdfjsDoc) return;
-      const page = await pdfjsDoc.getPage(pageNum);
-      const unscaled = page.getViewport({ scale: 1.0 });
-      currentPdfPageWidth = unscaled.width;
-      currentPdfPageHeight = unscaled.height;
-
-      const scale = 1.2;
-      const viewport = page.getViewport({ scale });
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      marker.style.display = 'none';
-
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      pageIndicator.textContent = `${pageNum} / ${totalPages}`;
     }
 
-    document.getElementById('prevPageBtn').addEventListener('click', async () => {
-      if (currentPageNum > 1) {
-        currentPageNum--;
-        await renderPage(currentPageNum);
+    // 設定モーダルを開く
+    function openSettings() {
+      const links = getLinks();
+      const formContainer = document.getElementById("settingsForm");
+      formContainer.innerHTML = "";
+
+      for (const key in links) {
+        const group = document.createElement("div");
+        group.className = "form-group";
+        group.innerHTML = `
+          <label>${links[key].label}</label>
+          <input type="text" id="input_${key}" value="${links[key].url}" placeholder="./example.html または https://...">
+        `;
+        formContainer.appendChild(group);
       }
-    });
 
-    document.getElementById('nextPageBtn').addEventListener('click', async () => {
-      if (currentPageNum < totalPages) {
-        currentPageNum++;
-        await renderPage(currentPageNum);
+      document.getElementById("settingsModal").classList.add("active");
+    }
+
+    // 設定モーダルを閉じる
+    function closeSettings() {
+      document.getElementById("settingsModal").classList.remove("active");
+    }
+
+    // 設定を保存
+    function saveSettings() {
+      const newLinks = {};
+      for (const key in DEFAULT_LINKS) {
+        const input = document.getElementById(`input_${key}`);
+        newLinks[key] = input.value.trim() || DEFAULT_LINKS[key].url;
       }
-    });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(newLinks));
+      applyLinks();
+      closeSettings();
+    }
 
-    // クリック位置のPDF座標を表示
-    canvas.addEventListener('click', (e) => {
-      if (!pdfjsDoc) return;
-      const rect = canvas.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const clickY = e.clientY - rect.top;
-
-      marker.style.left = `${clickX}px`;
-      marker.style.top = `${clickY}px`;
-      marker.style.display = 'block';
-
-      const pdfX = (clickX / canvas.width) * currentPdfPageWidth;
-      const pdfY = currentPdfPageHeight - ((clickY / canvas.height) * currentPdfPageHeight);
-
-      document.getElementById('clickedPage').textContent = `${currentPageNum}ページ目`;
-      document.getElementById('clickedX').textContent = pdfX.toFixed(1);
-      document.getElementById('clickedY').textContent = pdfY.toFixed(1);
-    });
-
-    // テキスト埋め込み＆ダウンロード
-    exportBtn.addEventListener('click', async () => {
-      if (!originalPdfBytes) return;
-      exportBtn.disabled = true;
-      exportBtn.textContent = 'PDF生成中...';
-
-      try {
-        const { PDFDocument, rgb } = PDFLib;
-        const pdfDoc = await PDFDocument.load(originalPdfBytes);
-
-        pdfDoc.registerFontkit(fontkit);
-        const fontUrl =
-          'https://fonts.gstatic.com/s/notosansjp/v52/-F6jfjtqLzI2JPCgQBnw7HFyzSD-AsregP8_BEi75vY.ttf';
-        const fontBytes = await fetch(fontUrl).then((res) => res.arrayBuffer());
-        const customFont = await pdfDoc.embedFont(fontBytes);
-
-        const pages = pdfDoc.getPages();
-        const size = parseFloat(fontSizeInput.value) || 9;
-
-        // 1ページ目・2ページ目それぞれのフィールドを描画
-        for (const [pageKey, fields] of Object.entries(FIELD_COORDS)) {
-          const pageIndex = pageKey === 'page1' ? 0 : 1;
-          if (!pages[pageIndex]) continue;
-          const targetPage = pages[pageIndex];
-
-          for (const [inputId, pos] of Object.entries(fields)) {
-            const el = document.getElementById(inputId);
-            if (!el) continue;
-            const val = el.value.trim();
-            if (!val) continue;
-
-            targetPage.drawText(val, {
-              x: pos.x,
-              y: pos.y,
-              size,
-              font: customFont,
-              color: rgb(0, 0, 0),
-            });
-          }
-        }
-
-        const outBytes = await pdfDoc.save();
-        const blob = new Blob([outBytes], { type: 'application/pdf' });
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'tenkenhyou01_記入済.pdf';
-        a.click();
-        URL.revokeObjectURL(url);
-      } catch (err) {
-        alert('保存エラー: ' + err.message);
-      } finally {
-        exportBtn.disabled = false;
-        exportBtn.textContent = 'テキストを埋め込んでPDFを保存';
+    // 初期値にリセット
+    function resetSettings() {
+      if (confirm("リンク先をすべて初期値に戻しますか？")) {
+        localStorage.removeItem(STORAGE_KEY);
+        applyLinks();
+        openSettings();
       }
-    });
+    }
+
+    // 初期実行
+    applyLinks();
   </script>
 </body>
 </html>
