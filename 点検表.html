@@ -83,7 +83,7 @@
         print-color-adjust: exact;
       }
       .no-print,
-      #insp-basic-coord-panel,
+      .coord-control-panel,
       .insp-drag-handle,
       .insp-resize-handle {
         display: none !important;
@@ -161,7 +161,7 @@
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <span id="bosai-dir-status" class="text-slate-300 hidden md:inline">保存先：「防災ネット」未選択（ダウンロード保存モード）</span>
         <button type="button" onclick="pickBosaiRootDirectory()" class="touch-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold">
-          「防災ネット」指定
+          「防災ネット」指定（JSON自動読込）
         </button>
       </div>
     </div>
@@ -191,7 +191,7 @@
         </button>
         <button type="button" onclick="navigateTo('existing')" class="touch-btn p-6 sm:p-8 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-md text-left space-y-2 transition">
           <div class="text-xl sm:text-2xl font-bold">既存物件</div>
-          <div class="text-xs text-indigo-100">物件フォルダの読込、建物情報・点検表・届出の表示と再編集</div>
+          <div class="text-xs text-indigo-100">物件フォルダの読込、一覧から選択、現場枠送信・再編集</div>
         </button>
         <button type="button" onclick="navigateTo('settings')" class="touch-btn p-6 sm:p-8 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white shadow-md text-left space-y-2 transition">
           <div class="text-xl sm:text-2xl font-bold">基本設定</div>
@@ -263,19 +263,19 @@
           </div>
         </div>
 
-        <div id="insp-basic-coord-panel" class="no-print flex flex-wrap items-center gap-2 sm:gap-2.5 px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-xs">
+        <div id="set-coord-panel" class="coord-control-panel no-print flex flex-wrap items-center gap-2 sm:gap-2.5 px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-xs">
           <span class="font-bold text-blue-700 whitespace-nowrap">選択枠座標：</span>
-          <label class="flex items-center gap-1 whitespace-nowrap">X <input id="coord-x" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
-          <label class="flex items-center gap-1 whitespace-nowrap">Y <input id="coord-y" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
-          <label class="flex items-center gap-1 whitespace-nowrap">幅 <input id="coord-w" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
-          <label class="flex items-center gap-1 whitespace-nowrap">高さ <input id="coord-h" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
-          <label id="coord-font-wrap" class="flex items-center gap-1 font-bold text-slate-800 whitespace-nowrap">文字サイズ <input id="coord-font" type="number" min="8" max="48" onchange="applyCoordInputs('settings')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
-          <label id="coord-stroke-wrap" class="hidden flex items-center gap-1 font-bold text-cyan-800 whitespace-nowrap">線太さ <input id="coord-stroke" type="number" min="1" max="12" step="0.5" onchange="applyCoordInputs('settings')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">X <input id="set-coord-x" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">Y <input id="set-coord-y" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">幅 <input id="set-coord-w" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">高さ <input id="set-coord-h" type="number" onchange="applyCoordInputs('settings')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label id="set-coord-font-wrap" class="flex items-center gap-1 font-bold text-slate-800 whitespace-nowrap">文字サイズ <input id="set-coord-font" type="number" min="8" max="48" onchange="applyCoordInputs('settings')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label id="set-coord-stroke-wrap" class="hidden flex items-center gap-1 font-bold text-cyan-800 whitespace-nowrap">線太さ <input id="set-coord-stroke" type="number" min="1" max="12" step="0.5" onchange="applyCoordInputs('settings')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
 
-          <div id="coord-bind-wrap" class="flex flex-wrap items-center gap-2">
+          <div id="set-coord-bind-wrap" class="flex flex-wrap items-center gap-2">
             <label class="flex items-center gap-1 font-bold text-indigo-800 whitespace-nowrap">
               自動流し込み元
-              <select id="coord-bind-key" onchange="onBindKeySelectChange()" class="border rounded px-1.5 py-1 bg-white font-normal max-w-[230px]">
+              <select id="set-coord-bind-key" onchange="onBindKeySelectChange()" class="border rounded px-1.5 py-1 bg-white font-normal max-w-[230px]">
                 <option value="">（なし・手動入力）</option>
                 <option value="building.name">建物情報：建物名称</option>
                 <option value="building.address">建物情報：住所</option>
@@ -301,14 +301,14 @@
               </select>
             </label>
 
-            <span id="inspector-bind-picker" class="hidden flex flex-wrap items-center gap-1.5 bg-indigo-100/80 border border-indigo-200 rounded-lg px-2 py-1">
+            <span id="set-inspector-bind-picker" class="hidden flex flex-wrap items-center gap-1.5 bg-indigo-100/80 border border-indigo-200 rounded-lg px-2 py-1">
               <label class="flex items-center gap-1 font-bold text-indigo-900 whitespace-nowrap">
                 点検者
-                <select id="bind-inspector-select" onchange="onBindInspectorOrQualChange()" class="border rounded px-1.5 py-0.5 bg-white font-normal max-w-[140px]"></select>
+                <select id="set-bind-inspector-select" onchange="onBindInspectorOrQualChange()" class="border rounded px-1.5 py-0.5 bg-white font-normal max-w-[140px]"></select>
               </label>
               <label class="flex items-center gap-1 font-bold text-indigo-900 whitespace-nowrap">
                 資格
-                <select id="bind-qual-select" onchange="onBindInspectorOrQualChange()" class="border rounded px-1.5 py-0.5 bg-white font-normal max-w-[220px]"></select>
+                <select id="set-bind-qual-select" onchange="onBindInspectorOrQualChange()" class="border rounded px-1.5 py-0.5 bg-white font-normal max-w-[220px]"></select>
               </label>
             </span>
           </div>
@@ -535,6 +535,16 @@
             </select>
           </label>
 
+          <button type="button" onclick="addFieldToTarget('work', 'textbox')" class="touch-btn px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold">
+            ＋ テキスト追加
+          </button>
+          <button type="button" onclick="addFieldToTarget('work', 'judge')" class="touch-btn px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+            ＋ 判定（ー/◯/×///※）追加
+          </button>
+          <button type="button" onclick="addFieldToTarget('work', 'circle')" class="touch-btn px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold">
+            ＋ ⚪︎追加
+          </button>
+
           <label class="touch-btn cursor-pointer px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold inline-flex items-center">
             この物件のPDF指定
             <input type="file" accept="application/pdf" onchange="overridePdfWithLocalFile(event, 'work')" class="hidden" />
@@ -546,6 +556,27 @@
 
           <button type="button" onclick="reloadSelectedEquipmentFromBasicSettings()" class="touch-btn px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">
             基本設定の配置・PDFを再読込
+          </button>
+        </div>
+
+        <!-- 新規物件／既存物件の点検表作成用：選択枠調整パネル -->
+        <div id="work-coord-panel" class="coord-control-panel no-print flex flex-wrap items-center gap-2 sm:gap-2.5 px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-xl text-xs">
+          <span class="font-bold text-indigo-800 whitespace-nowrap">選択枠調整（この物件）：</span>
+          <label class="flex items-center gap-1 whitespace-nowrap">X <input id="work-coord-x" type="number" onchange="applyCoordInputs('work')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">Y <input id="work-coord-y" type="number" onchange="applyCoordInputs('work')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">幅 <input id="work-coord-w" type="number" onchange="applyCoordInputs('work')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label class="flex items-center gap-1 whitespace-nowrap">高さ <input id="work-coord-h" type="number" onchange="applyCoordInputs('work')" class="w-16 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label id="work-coord-font-wrap" class="flex items-center gap-1 font-bold text-slate-800 whitespace-nowrap">文字サイズ <input id="work-coord-font" type="number" min="8" max="48" onchange="applyCoordInputs('work')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
+          <label id="work-coord-stroke-wrap" class="hidden flex items-center gap-1 font-bold text-cyan-800 whitespace-nowrap">線太さ <input id="work-coord-stroke" type="number" min="1" max="12" step="0.5" onchange="applyCoordInputs('work')" class="w-14 border rounded px-1.5 py-1 bg-white" />px</label>
+
+          <button type="button" onclick="duplicateSelectedField('work')" class="touch-btn px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold">
+            選択枠を複製
+          </button>
+          <button type="button" onclick="alignJudgesToSelectedX('work')" class="touch-btn px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold">
+            基準枠のX軸に判定を揃える
+          </button>
+          <button type="button" onclick="deleteSelectedField('work')" class="touch-btn ml-auto px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold">
+            選択枠を削除
           </button>
         </div>
 
@@ -589,10 +620,17 @@
 
     <!-- 4. 既存物件画面 -->
     <section id="view-existing" class="hidden bg-white p-4 sm:p-6 rounded-xl border border-slate-200 space-y-5">
-      <h2 class="text-base font-bold">既存物件フォルダの読込</h2>
-      <p class="text-xs text-slate-600">
-        保存された物件フォルダ（建物名称フォルダ）を選択すると、中の建物情報・届出情報・点検表・届出・自動保存された背面PDFを読み込み、そのまま編集・保存できます。
-      </p>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold">既存物件一覧・フォルダ読込</h2>
+          <p class="text-xs text-slate-600 mt-1">
+            「防災ネット」接続時に読み込んだ全物件JSONや、選択した物件フォルダ内のJSONを一覧表示します。カードをクリックして開くか、現場枠へ送信できます。
+          </p>
+        </div>
+        <button type="button" onclick="rescanBosaiRootJsons()" class="touch-btn px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+          接続フォルダのJSONを再読込
+        </button>
+      </div>
 
       <div class="flex flex-wrap items-center gap-3">
         <button type="button" onclick="pickExistingPropertyFolderAPI()" class="touch-btn px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
@@ -605,6 +643,31 @@
       </div>
 
       <div id="existing-loaded-files" class="text-xs text-slate-500">まだ物件フォルダが読み込まれていません。</div>
+
+      <div id="existing-list-toolbar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            id="existing-search-input"
+            type="text"
+            oninput="renderLoadedPropertiesList()"
+            placeholder="物件名・住所・点検種別で検索..."
+            class="border rounded-lg px-3 py-2 bg-slate-50 w-60"
+          />
+          <label class="flex items-center gap-1.5 cursor-pointer select-none">
+            <input
+              id="existing-latest-only"
+              type="checkbox"
+              checked
+              onchange="renderLoadedPropertiesList()"
+              class="w-4 h-4"
+            />
+            <span>同一物件は最新のみ表示</span>
+          </label>
+        </div>
+        <span id="existing-list-count" class="text-slate-500 font-bold">0件</span>
+      </div>
+
+      <div id="existing-properties-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1"></div>
     </section>
 
   </main>
@@ -817,7 +880,8 @@
         inspector: normalizeInspectorStore(null)
       },
       activeProperty: createEmptyProperty(),
-      fieldSlots: [null, null, null]
+      fieldSlots: [null, null, null],
+      loadedProperties: []
     };
 
     let bosaiRootDirHandle = null;
@@ -902,6 +966,22 @@
       saveCurrentPropertyToSlot(targetIdx);
     }
 
+    function sendLoadedPropertyToSlot(uid, slotIdx) {
+      const target = (appState.loadedProperties || []).find(item => item.uid === uid);
+      if (!target || !target.data) {
+        alert('対象の物件データが見つかりませんでした。');
+        return;
+      }
+      if (!Array.isArray(appState.fieldSlots)) appState.fieldSlots = [null, null, null];
+      const snapshot = JSON.parse(JSON.stringify(target.data));
+      if (!snapshot.building) snapshot.building = {};
+      if (!snapshot.building.name) snapshot.building.name = target.name || `現場物件${slotIdx + 1}`;
+      appState.fieldSlots[slotIdx] = snapshot;
+      persistAll();
+      renderFieldSlotButtons();
+      alert(`「${snapshot.building.name}」を現場枠${slotIdx + 1}へ送信しました。`);
+    }
+
     function loadFieldSlot(slotIdx) {
       const slot = appState.fieldSlots?.[slotIdx];
       if (!slot) return;
@@ -911,6 +991,290 @@
       persistAll();
       renderFieldSlotButtons();
       navigateTo('property-work');
+    }
+
+    function registerLoadedPropertyJson(parsed, fileName = '', lastModified = 0) {
+      if (!parsed || !parsed.building) return;
+      if (!Array.isArray(appState.loadedProperties)) appState.loadedProperties = [];
+
+      const propName = (parsed.building.name || '').trim() || '名称未設定物件';
+      const address = (parsed.building.address || '').trim();
+      const kind = parsed.tenken?.inspectionKind || '';
+      const dateStart = parsed.tenken?.inspectionDateStart || parsed.tenken?.inspectionDate || '';
+      const dateEnd = parsed.tenken?.inspectionDateEnd || '';
+      const eqCount = Array.isArray(parsed.tenken?.selectedEquipments)
+        ? parsed.tenken.selectedEquipments.length
+        : 0;
+
+      const ts = Number(lastModified) || Date.now();
+      const uid = `${propName}__${fileName}__${ts}`;
+      const clonedData = JSON.parse(JSON.stringify(parsed));
+
+      const record = {
+        uid,
+        name: propName,
+        address,
+        kind,
+        dateRange: dateStart && dateEnd ? `${dateStart} 〜 ${dateEnd}` : (dateStart || dateEnd || ''),
+        eqCount,
+        fileName,
+        lastModified: ts,
+        data: clonedData
+      };
+
+      const existingIdx = appState.loadedProperties.findIndex(x => x.uid === uid);
+      if (existingIdx >= 0) {
+        appState.loadedProperties[existingIdx] = record;
+      } else {
+        appState.loadedProperties.push(record);
+      }
+      appState.loadedProperties.sort((a, b) => b.lastModified - a.lastModified);
+    }
+
+    function openLoadedPropertyByUid(uid) {
+      const target = (appState.loadedProperties || []).find(item => item.uid === uid);
+      if (!target || !target.data) {
+        alert('選択した物件データが見つかりませんでした。');
+        return;
+      }
+      applyLoadedPropertyData(target.data, target.fileName ? [target.fileName] : []);
+    }
+
+    function formatTimestampLabel(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString('ja-JP', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function renderLoadedPropertiesList() {
+      const listEl = document.getElementById('existing-properties-list');
+      const toolbarEl = document.getElementById('existing-list-toolbar');
+      const countEl = document.getElementById('existing-list-count');
+      const searchEl = document.getElementById('existing-search-input');
+      const latestOnlyEl = document.getElementById('existing-latest-only');
+
+      if (!listEl) return;
+
+      const allLoaded = Array.isArray(appState.loadedProperties) ? [...appState.loadedProperties] : [];
+      let items = [...allLoaded];
+
+      if (latestOnlyEl?.checked) {
+        const seenNames = new Set();
+        items = items.filter(item => {
+          if (seenNames.has(item.name)) return false;
+          seenNames.add(item.name);
+          return true;
+        });
+      }
+
+      const kw = (searchEl?.value || '').trim().toLowerCase();
+      if (kw) {
+        items = items.filter(item =>
+          item.name.toLowerCase().includes(kw) ||
+          item.address.toLowerCase().includes(kw) ||
+          item.kind.toLowerCase().includes(kw) ||
+          item.fileName.toLowerCase().includes(kw)
+        );
+      }
+
+      if (toolbarEl) {
+        toolbarEl.classList.toggle('hidden', allLoaded.length === 0);
+      }
+      if (countEl) {
+        countEl.textContent = `${items.length}件`;
+      }
+
+      listEl.innerHTML = '';
+
+      if (!items.length) {
+        if (allLoaded.length > 0) {
+          listEl.innerHTML = '<div class="col-span-full text-xs text-slate-500 py-4">条件に一致する物件がありません。</div>';
+        }
+        return;
+      }
+
+      for (const item of items) {
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/60 hover:border-indigo-300 transition flex flex-col justify-between gap-3 shadow-sm';
+
+        const openArea = document.createElement('button');
+        openArea.type = 'button';
+        openArea.onclick = () => openLoadedPropertyByUid(item.uid);
+        openArea.className = 'text-left space-y-1.5 w-full cursor-pointer';
+
+        const title = document.createElement('div');
+        title.className = 'font-bold text-sm text-slate-900 truncate';
+        title.textContent = item.name;
+
+        const addr = document.createElement('div');
+        addr.className = 'text-xs text-slate-600 truncate';
+        addr.textContent = item.address || '住所未入力';
+
+        const meta = document.createElement('div');
+        meta.className = 'flex flex-wrap items-center gap-2 text-[11px] text-slate-500 pt-1';
+        if (item.kind) {
+          const badge = document.createElement('span');
+          badge.className = 'px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold';
+          badge.textContent = item.kind;
+          meta.appendChild(badge);
+        }
+        if (item.eqCount > 0) {
+          const eqBadge = document.createElement('span');
+          eqBadge.textContent = `選択設備 ${item.eqCount}件`;
+          meta.appendChild(eqBadge);
+        }
+        if (item.dateRange) {
+          const dateBadge = document.createElement('span');
+          dateBadge.textContent = item.dateRange;
+          meta.appendChild(dateBadge);
+        }
+
+        const timeLabel = document.createElement('div');
+        timeLabel.className = 'text-[11px] text-slate-400 truncate';
+        timeLabel.textContent = `${formatTimestampLabel(item.lastModified)}${item.fileName ? ` / ${item.fileName}` : ''}`;
+
+        openArea.appendChild(title);
+        openArea.appendChild(addr);
+        openArea.appendChild(meta);
+        openArea.appendChild(timeLabel);
+
+        const slotBar = document.createElement('div');
+        slotBar.className = 'pt-2 border-t border-slate-200 flex flex-wrap items-center gap-1.5 text-[11px]';
+
+        const slotLabel = document.createElement('span');
+        slotLabel.className = 'text-slate-500 font-bold mr-1';
+        slotLabel.textContent = '現場枠送信:';
+        slotBar.appendChild(slotLabel);
+
+        for (let s = 0; s < MAX_FIELD_SLOTS; s++) {
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'button';
+          sendBtn.className = 'touch-btn px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold';
+          sendBtn.textContent = `枠${s + 1}へ`;
+          sendBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            sendLoadedPropertyToSlot(item.uid, s);
+          };
+          slotBar.appendChild(sendBtn);
+        }
+
+        card.appendChild(openArea);
+        card.appendChild(slotBar);
+        listEl.appendChild(card);
+      }
+    }
+
+    async function autoLoadJsonsFromBosaiRoot(rootHandle) {
+      if (!rootHandle) return { settingsCount: 0, propertyCount: 0 };
+
+      const jsonEntries = [];
+
+      async function scanDir(dirHandle, depth = 0) {
+        if (depth > 3) return;
+        for await (const [name, handle] of dirHandle.entries()) {
+          if (handle.kind === 'file' && name.toLowerCase().endsWith('.json')) {
+            const file = await handle.getFile();
+            jsonEntries.push({
+              name,
+              lastModified: file.lastModified || 0,
+              text: await file.text()
+            });
+          } else if (handle.kind === 'directory') {
+            await scanDir(handle, depth + 1);
+          }
+        }
+      }
+
+      await scanDir(rootHandle, 0);
+
+      let settingsCount = 0;
+      const latestPropertyByKey = new Map();
+
+      for (const entry of jsonEntries) {
+        let data = null;
+        try {
+          data = JSON.parse(entry.text);
+        } catch (_) {
+          continue;
+        }
+
+        if (entry.name.startsWith('基本設定_点検表_') && data?.equipment) {
+          const eq = normalizeEquipmentKey(data.equipment);
+          const pageNo = String(data.page || '1');
+          if (!appState.settings.equipments[eq]) {
+            appState.settings.equipments[eq] = { pages: {} };
+          }
+          appState.settings.equipments[eq].pages[pageNo] = {
+            annotations: normalizeImportedAnnotations(data.annotations || [])
+          };
+          if (data.pdfDataUrl) {
+            appState.settings.pdfByEquipment[eq] = data.pdfDataUrl;
+          }
+          settingsCount++;
+          continue;
+        }
+
+        if (entry.name === '基本設定_inspector.json') {
+          appState.settings.inspector = normalizeInspectorStore(data);
+          settingsCount++;
+          continue;
+        }
+
+        if (entry.name === '基本設定_todokede.json' && data) {
+          appState.settings.todokede = { ...appState.settings.todokede, ...data };
+          settingsCount++;
+          continue;
+        }
+
+        if (data?.building) {
+          registerLoadedPropertyJson(data, entry.name, entry.lastModified);
+          const propKey = (data.building.name || entry.name).trim();
+          const prev = latestPropertyByKey.get(propKey);
+          if (!prev || entry.lastModified >= prev.lastModified) {
+            latestPropertyByKey.set(propKey, {
+              lastModified: entry.lastModified,
+              data
+            });
+          }
+        }
+      }
+
+      const latestProps = Array.from(latestPropertyByKey.values())
+        .sort((a, b) => b.lastModified - a.lastModified)
+        .slice(0, MAX_FIELD_SLOTS)
+        .map(x => x.data);
+
+      if (latestProps.length > 0) {
+        appState.fieldSlots = [0, 1, 2].map(i => latestProps[i] || null);
+      }
+
+      syncLayoutFromSettingsToActiveProperty();
+      applyBoundSourceValuesToProperty(true);
+      persistAll();
+      renderFieldSlotButtons();
+      renderLoadedPropertiesList();
+
+      return {
+        settingsCount,
+        propertyCount: latestPropertyByKey.size
+      };
+    }
+
+    async function rescanBosaiRootJsons() {
+      const ok = await ensureBosaiRootIfAvailable();
+      if (!ok || !bosaiRootDirHandle) {
+        alert('「防災ネット」フォルダが選択されていません。');
+        return;
+      }
+      const res = await autoLoadJsonsFromBosaiRoot(bosaiRootDirHandle);
+      alert(`JSONを再読込しました（基本設定 ${res.settingsCount}件／物件 ${res.propertyCount}件）。`);
     }
 
     function getEquipmentPagesObject(ctx, eqName) {
@@ -1196,7 +1560,7 @@
       const byId = new Map(curList.map(a => [a.id, a]));
       const usedIds = new Set();
 
-      return tplList.map((tpl, idx) => {
+      const mergedFromTemplate = tplList.map((tpl, idx) => {
         let matched = null;
         if (tpl.id && byId.has(tpl.id) && !usedIds.has(tpl.id)) {
           matched = byId.get(tpl.id);
@@ -1228,6 +1592,10 @@
           strokeWidth: Number(tpl.strokeWidth ?? matched?.strokeWidth ?? getDefaultStrokeWidth(w, h))
         };
       });
+
+      // 物件側で個別追加した枠も保持する
+      const extraWorkItems = curList.filter(c => !usedIds.has(c.id));
+      return [...mergedFromTemplate, ...extraWorkItems];
     }
 
     function syncLayoutFromSettingsToActiveProperty(targetEq = null, targetPage = null) {
@@ -1279,7 +1647,7 @@
 
     function persistAll() {
       try {
-        localStorage.setItem('bosai_net_app_state_v9', JSON.stringify(appState));
+        localStorage.setItem('bosai_net_app_state_v10', JSON.stringify(appState));
       } catch (e) {}
     }
 
@@ -1299,7 +1667,8 @@
 
     function restoreAll() {
       try {
-        const raw = localStorage.getItem('bosai_net_app_state_v9')
+        const raw = localStorage.getItem('bosai_net_app_state_v10')
+          || localStorage.getItem('bosai_net_app_state_v9')
           || localStorage.getItem('bosai_net_app_state_v8')
           || localStorage.getItem('bosai_net_app_state_v7')
           || localStorage.getItem('bosai_net_app_state_v6')
@@ -1354,6 +1723,10 @@
           appState.fieldSlots = [0, 1, 2].map(i => parsed.fieldSlots[i] || null);
         }
 
+        if (Array.isArray(parsed.loadedProperties)) {
+          appState.loadedProperties = parsed.loadedProperties;
+        }
+
         syncLayoutFromSettingsToActiveProperty();
         applyBoundSourceValuesToProperty(true);
       } catch (e) {}
@@ -1371,7 +1744,7 @@
         'property-work': appState.activeProperty.building.name
           ? `物件作業：${appState.activeProperty.building.name}`
           : '新規物件作成',
-        'existing': '既存物件フォルダ読込'
+        'existing': '既存物件一覧・フォルダ読込'
       };
       document.getElementById('header-breadcrumb').textContent = titles[view] || 'ホーム';
       renderFieldSlotButtons();
@@ -1384,6 +1757,8 @@
         applyBoundSourceValuesToProperty(true);
         syncPropertyWorkUI();
         switchWorkSubView('building');
+      } else if (view === 'existing') {
+        renderLoadedPropertiesList();
       }
     }
 
@@ -1424,6 +1799,8 @@
           bosaiRootDirHandle = await picked.getDirectoryHandle('防災ネット', { create: true });
         }
         updateBosaiStatusLabel();
+        const res = await autoLoadJsonsFromBosaiRoot(bosaiRootDirHandle);
+        alert(`「${bosaiRootDirHandle.name}」に接続しました（基本設定 ${res.settingsCount}件／物件JSON ${res.propertyCount}件を自動読込）。`);
       } catch (e) {}
     }
 
@@ -2272,7 +2649,15 @@
         ? new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
         : 'latest';
 
-      const bldgExcel = buildExcelBlob([{ ...p.building, 届出住所: p.submitterInfo?.address || '', 届出社名: p.submitterInfo?.company || '', 届出役職: p.submitterInfo?.role || '', 届出氏名: p.submitterInfo?.name || '', 届出電話番号: p.submitterInfo?.phone || '' }], '建物・届出情報');
+      const bldgExcel = buildExcelBlob([{
+        ...p.building,
+        届出住所: p.submitterInfo?.address || '',
+        届出社名: p.submitterInfo?.company || '',
+        届出役職: p.submitterInfo?.role || '',
+        届出氏名: p.submitterInfo?.name || '',
+        届出電話番号: p.submitterInfo?.phone || ''
+      }], '建物・届出情報');
+
       const tenkenRows = [];
       for (const eq of p.tenken.selectedEquipments || ALL_EQUIPMENTS) {
         const normEq = normalizeEquipmentKey(eq);
@@ -2302,10 +2687,14 @@
       const todExcel = buildExcelBlob([p.todokede], '届出');
 
       const prefix = `${stamp}_${bldgFolder}`;
+      const jsonFileName = `${prefix}_物件データ.json`;
       await writeFileToPath([bldgFolder], `${prefix}_建物情報.xlsx`, bldgExcel);
       await writeFileToPath([bldgFolder], `${prefix}_点検表.xlsx`, tenkenExcel);
       await writeFileToPath([bldgFolder], `${prefix}_届出.xlsx`, todExcel);
-      await writeFileToPath([bldgFolder], `${prefix}_物件データ.json`, JSON.stringify(p, null, 2));
+      await writeFileToPath([bldgFolder], jsonFileName, JSON.stringify(p, null, 2));
+
+      registerLoadedPropertyJson(p, jsonFileName, Date.now());
+      renderLoadedPropertiesList();
 
       if (hasDir && bosaiRootDirHandle) {
         alert(`「${bosaiRootDirHandle.name} ＞ ${bldgFolder}」フォルダに保存しました。`);
@@ -2326,25 +2715,41 @@
           bosaiRootDirHandle = dirHandle;
           updateBosaiStatusLabel();
         }
-        let jsonData = null;
         const foundNames = [];
-        for await (const [name, handle] of dirHandle.entries()) {
-          if (handle.kind === 'file') {
-            foundNames.push(name);
-            if (name.endsWith('.json')) {
-              const file = await handle.getFile();
-              jsonData = JSON.parse(await file.text());
+        let propertyCount = 0;
+
+        async function collectFromDir(dh, depth = 0) {
+          if (depth > 3) return;
+          for await (const [name, handle] of dh.entries()) {
+            if (handle.kind === 'file') {
+              foundNames.push(name);
+              if (name.toLowerCase().endsWith('.json')) {
+                const file = await handle.getFile();
+                const parsed = JSON.parse(await file.text());
+                if (parsed?.building) {
+                  registerLoadedPropertyJson(parsed, name, file.lastModified);
+                  propertyCount++;
+                }
+              }
+            } else if (handle.kind === 'directory') {
+              await collectFromDir(handle, depth + 1);
             }
           }
         }
-        applyLoadedPropertyData(jsonData, foundNames);
+
+        await collectFromDir(dirHandle, 0);
+        persistAll();
+        renderLoadedPropertiesList();
+        document.getElementById('existing-loaded-files').textContent =
+          `読込完了（物件JSON ${propertyCount}件 / ファイル: ${foundNames.slice(0, 8).join(', ')}${foundNames.length > 8 ? ' ほか' : ''}）`;
       } catch (e) {}
     }
 
-    function handleExistingFolderInput(ev) {
+    async function handleExistingFolderInput(ev) {
       const files = Array.from(ev.target.files || []);
       if (!files.length) return;
       const foundNames = files.map(f => f.name);
+
       const pdfFile = files.find(f => f.name.toLowerCase().endsWith('.pdf'));
       if (pdfFile) {
         const reader = new FileReader();
@@ -2355,24 +2760,33 @@
         };
         reader.readAsDataURL(pdfFile);
       }
-      const jsonFile = files.find(f => f.name.endsWith('.json'));
-      if (!jsonFile) {
-        document.getElementById('existing-loaded-files').textContent = `読込ファイル: ${foundNames.join(', ')}（復元用JSONが見つかりませんでした）`;
+
+      const jsonFiles = files.filter(f => f.name.toLowerCase().endsWith('.json'));
+      if (!jsonFiles.length) {
+        document.getElementById('existing-loaded-files').textContent = `読込ファイル: ${foundNames.join(', ')}（JSONが見つかりませんでした）`;
         return;
       }
-      const reader = new FileReader();
-      reader.onload = (e) => {
+
+      let addedCount = 0;
+      for (const jf of jsonFiles) {
         try {
-          const parsed = JSON.parse(e.target.result);
-          applyLoadedPropertyData(parsed, foundNames);
-        } catch (err) {
-          alert('JSON解析に失敗しました: ' + err.message);
-        }
-      };
-      reader.readAsText(jsonFile);
+          const txt = await jf.text();
+          const parsed = JSON.parse(txt);
+          if (parsed?.building) {
+            registerLoadedPropertyJson(parsed, jf.name, jf.lastModified);
+            addedCount++;
+          }
+        } catch (_) {}
+      }
+
+      persistAll();
+      renderLoadedPropertiesList();
+      document.getElementById('existing-loaded-files').textContent =
+        `読込完了（物件JSON ${addedCount}件 / 全${foundNames.length}ファイル）`;
+      ev.target.value = '';
     }
 
-    function applyLoadedPropertyData(parsed, fileNames) {
+    function applyLoadedPropertyData(parsed, fileNames = []) {
       if (!parsed || !parsed.building) {
         alert('物件データの形式が認識できませんでした。');
         return;
@@ -2405,7 +2819,10 @@
       syncLayoutFromSettingsToActiveProperty();
       applyBoundSourceValuesToProperty(true);
       persistAll();
-      document.getElementById('existing-loaded-files').textContent = `読込完了: ${fileNames.join(', ')}`;
+      if (fileNames.length) {
+        const el = document.getElementById('existing-loaded-files');
+        if (el) el.textContent = `読込完了: ${fileNames.join(', ')}`;
+      }
       navigateTo('property-work');
     }
 
@@ -2491,9 +2908,9 @@
     }
 
     function populateInspectorBindPickers(currentBindKey) {
-      const pickerEl = document.getElementById('inspector-bind-picker');
-      const inspSel = document.getElementById('bind-inspector-select');
-      const qualSel = document.getElementById('bind-qual-select');
+      const pickerEl = document.getElementById('set-inspector-bind-picker');
+      const inspSel = document.getElementById('set-bind-inspector-select');
+      const qualSel = document.getElementById('set-bind-qual-select');
       if (!pickerEl || !inspSel || !qualSel) return;
 
       const parsed = parseInspectorBindKey(currentBindKey);
@@ -2553,7 +2970,7 @@
       const item = list.find(a => a.id === selectedFieldByContext.settings);
       if (!item) return;
 
-      const selectedVal = document.getElementById('coord-bind-key').value || '';
+      const selectedVal = document.getElementById('set-coord-bind-key').value || '';
       if (selectedVal === 'inspector.select') {
         const store = normalizeInspectorStore(appState.settings.inspector);
         const pIdx = store.activeIndex || 0;
@@ -2574,8 +2991,8 @@
       const item = list.find(a => a.id === selectedFieldByContext.settings);
       if (!item) return;
 
-      const pIdx = Number(document.getElementById('bind-inspector-select')?.value || 0);
-      const qSub = document.getElementById('bind-qual-select')?.value || 'qual_0::qualName';
+      const pIdx = Number(document.getElementById('set-bind-inspector-select')?.value || 0);
+      const qSub = document.getElementById('set-bind-qual-select')?.value || 'qual_0::qualName';
       item.bindKey = buildInspectorBindKey(pIdx, qSub);
 
       if (item.bindKey && item.type !== 'circle') {
@@ -2589,12 +3006,14 @@
       const list = getContextAnnotations(ctx);
       const item = list.find(a => a.id === selectedFieldByContext[ctx]);
       if (!item) return;
-      item.x = Math.max(0, Number(document.getElementById('coord-x').value || 0));
-      item.y = Math.max(0, Number(document.getElementById('coord-y').value || 0));
-      item.w = Math.max(12, Number(document.getElementById('coord-w').value || (item.type === 'circle' ? 36 : 120)));
-      item.h = Math.max(12, Number(document.getElementById('coord-h').value || (item.type === 'circle' ? 36 : 24)));
-      item.fontSize = Math.min(48, Math.max(8, Number(document.getElementById('coord-font').value || getDefaultFontSize(item.type))));
-      const strokeInp = document.getElementById('coord-stroke');
+      const prefix = ctx === 'settings' ? 'set' : 'work';
+
+      item.x = Math.max(0, Number(document.getElementById(`${prefix}-coord-x`).value || 0));
+      item.y = Math.max(0, Number(document.getElementById(`${prefix}-coord-y`).value || 0));
+      item.w = Math.max(12, Number(document.getElementById(`${prefix}-coord-w`).value || (item.type === 'circle' ? 36 : 120)));
+      item.h = Math.max(12, Number(document.getElementById(`${prefix}-coord-h`).value || (item.type === 'circle' ? 36 : 24)));
+      item.fontSize = Math.min(48, Math.max(8, Number(document.getElementById(`${prefix}-coord-font`).value || getDefaultFontSize(item.type))));
+      const strokeInp = document.getElementById(`${prefix}-coord-stroke`);
       if (strokeInp && item.type === 'circle') {
         item.strokeWidth = Math.min(12, Math.max(1, Number(strokeInp.value || getDefaultStrokeWidth(item.w, item.h))));
       }
@@ -2604,24 +3023,28 @@
     }
 
     function syncCoordInputs(ctx) {
-      if (ctx !== 'settings') return;
-      const list = getContextAnnotations('settings');
-      const item = list.find(a => a.id === selectedFieldByContext.settings);
-      const xEl = document.getElementById('coord-x');
-      const yEl = document.getElementById('coord-y');
-      const wEl = document.getElementById('coord-w');
-      const hEl = document.getElementById('coord-h');
-      const fEl = document.getElementById('coord-font');
-      const fontWrap = document.getElementById('coord-font-wrap');
-      const strokeWrap = document.getElementById('coord-stroke-wrap');
-      const strokeEl = document.getElementById('coord-stroke');
-      const bindWrap = document.getElementById('coord-bind-wrap');
-      const bEl = document.getElementById('coord-bind-key');
+      const prefix = ctx === 'settings' ? 'set' : 'work';
+      const list = getContextAnnotations(ctx);
+      const item = list.find(a => a.id === selectedFieldByContext[ctx]);
+
+      const xEl = document.getElementById(`${prefix}-coord-x`);
+      const yEl = document.getElementById(`${prefix}-coord-y`);
+      const wEl = document.getElementById(`${prefix}-coord-w`);
+      const hEl = document.getElementById(`${prefix}-coord-h`);
+      const fEl = document.getElementById(`${prefix}-coord-font`);
+      const fontWrap = document.getElementById(`${prefix}-coord-font-wrap`);
+      const strokeWrap = document.getElementById(`${prefix}-coord-stroke-wrap`);
+      const strokeEl = document.getElementById(`${prefix}-coord-stroke`);
+      if (!xEl || !yEl || !wEl || !hEl || !fEl) return;
 
       if (!item) {
-        xEl.value = ''; yEl.value = ''; wEl.value = ''; hEl.value = ''; fEl.value = ''; bEl.value = '';
+        xEl.value = ''; yEl.value = ''; wEl.value = ''; hEl.value = ''; fEl.value = '';
         if (strokeEl) strokeEl.value = '';
-        populateInspectorBindPickers('');
+        if (ctx === 'settings') {
+          const bEl = document.getElementById('set-coord-bind-key');
+          if (bEl) bEl.value = '';
+          populateInspectorBindPickers('');
+        }
         return;
       }
 
@@ -2635,15 +3058,21 @@
       if (fontWrap) fontWrap.classList.toggle('hidden', isCircle);
       if (strokeWrap) strokeWrap.classList.toggle('hidden', !isCircle);
       if (strokeEl) strokeEl.value = Number(item.strokeWidth || getDefaultStrokeWidth(item.w, item.h));
-      if (bindWrap) bindWrap.classList.toggle('hidden', isCircle);
 
-      const normBind = normalizeBindKey(item.bindKey);
-      if (normBind.startsWith('inspector.select::')) {
-        bEl.value = 'inspector.select';
-        populateInspectorBindPickers(normBind);
-      } else {
-        bEl.value = normBind;
-        populateInspectorBindPickers('');
+      if (ctx === 'settings') {
+        const bindWrap = document.getElementById('set-coord-bind-wrap');
+        const bEl = document.getElementById('set-coord-bind-key');
+        if (bindWrap) bindWrap.classList.toggle('hidden', isCircle);
+        if (bEl) {
+          const normBind = normalizeBindKey(item.bindKey);
+          if (normBind.startsWith('inspector.select::')) {
+            bEl.value = 'inspector.select';
+            populateInspectorBindPickers(normBind);
+          } else {
+            bEl.value = normBind;
+            populateInspectorBindPickers('');
+          }
+        }
       }
     }
 
