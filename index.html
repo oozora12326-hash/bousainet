@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>消防設備点検・防災業務 ポータル</title>
+
+  <!-- アプリアイコン・ファビコン設定 -->
+  <link rel="icon" type="image/png" href="./icon1.png">
+  <link rel="apple-touch-icon" href="./icon1.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="防災ポータル">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
   <style>
     :root {
       --bg-color: #f4f6f9;
@@ -41,8 +49,23 @@
       z-index: 100;
     }
 
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid #e2e8f0;
+      flex-shrink: 0;
+    }
+
     .header-title h1 {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
       color: #0f172a;
       letter-spacing: -0.02em;
@@ -139,7 +162,7 @@
       color: var(--text-sub);
     }
 
-    /* カードごとのパステルカラーテーマ（参考画像準拠） */
+    /* カードごとのパステルカラーテーマ */
     .theme-blue {
       background-color: #f8fbff;
       border-color: #bfdbfe;
@@ -273,9 +296,12 @@
 <body>
 
   <header>
-    <div class="header-title">
-      <h1>消防設備点検・防災業務 ポータル</h1>
-      <p>タッチ操作で各機能へ移動</p>
+    <div class="header-left">
+      <img src="./icon1.png" alt="アイコン" class="header-icon" onerror="this.style.display='none'">
+      <div class="header-title">
+        <h1>消防設備点検・防災業務 ポータル</h1>
+        <p>タッチ操作で各機能へ移動</p>
+      </div>
     </div>
     <button class="settings-btn" onclick="openSettings()">🔗 リンク設定</button>
   </header>
@@ -297,7 +323,7 @@
           <div class="app-desc">点検・工事・改修見積書の作成・PDF出力</div>
         </a>
 
-        <a href="./yotei.html" data-key="yotei" class="app-card theme-purple">
+        <a href="./カレンダー.html" data-key="yotei" class="app-card theme-purple">
           <span class="app-icon">📅</span>
           <div class="app-name">予定管理</div>
           <div class="app-desc">点検カレンダー・担当者・作業員アサイン</div>
@@ -356,7 +382,7 @@
     const DEFAULT_LINKS = {
       tenken:    { label: "点検表・届出作成", url: "./点検表.html" },
       mitsumori: { label: "見積書作成",       url: "./見積.html" },
-      yotei:     { label: "予定管理",         url: "./yotei.html" },
+      yotei:     { label: "予定管理",         url: "./カレンダー.html" },
       huzai:     { label: "不在連絡管理",     url: "./huzai.html" },
       zumen:     { label: "簡単図面作成",     url: "./zumen.html" },
       kyouyuu:   { label: "データ共有",       url: "./kyouyuu.html" },
