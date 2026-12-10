@@ -8,25 +8,142 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
+    :root {
+      --sheet-font: "Yu Gothic UI", "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+    }
     .touch-btn {
       touch-action: manipulation;
       min-height: 38px;
     }
-    .judge-symbol-text {
-      font-family: "Yu Gothic UI", "Meiryo", sans-serif;
-      line-height: 1;
-      text-align: center;
+    .sheet-stage {
+      width: 794px;
+      height: 1123px;
+      position: relative;
+      background: #ffffff;
+      box-sizing: border-box;
+      font-family: var(--sheet-font);
     }
-    .print-only-text { display: none; }
+    .insp-basic-field-box {
+      box-sizing: border-box;
+      font-family: var(--sheet-font);
+    }
+    .sheet-field-input,
+    .sheet-field-select,
+    .print-only-text {
+      box-sizing: border-box;
+      font-family: var(--sheet-font);
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+    .sheet-field-input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      padding: 0 4px;
+      margin: 0;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+    }
+    .sheet-field-select {
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      color: #0f172a;
+      font-weight: 700;
+      text-align: center;
+      text-align-last: center;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      cursor: pointer;
+    }
+    .print-only-text {
+      display: none;
+    }
+
     @media print {
-      @page { margin: 0; }
-      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-      .no-print, #insp-basic-coord-panel, .insp-drag-handle, .insp-resize-handle { display: none !important; }
-      .sheet-scroll-box { overflow: visible !important; height: auto !important; border: none !important; padding: 0 !important; background: transparent !important; }
-      .sheet-stage { transform: none !important; margin: 0 !important; box-shadow: none !important; }
-      .insp-basic-field-box { border: none !important; background: transparent !important; box-shadow: none !important; }
-      .insp-basic-field-box select, .insp-basic-field-box input { display: none !important; }
-      .print-only-text { display: flex !important; align-items: center; width: 100%; height: 100%; color: #000 !important; white-space: nowrap; }
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      html, body {
+        width: 210mm;
+        height: 297mm;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .no-print,
+      #insp-basic-coord-panel,
+      .insp-drag-handle,
+      .insp-resize-handle {
+        display: none !important;
+      }
+      main,
+      #view-property-work,
+      #work-panel-tenken {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+      }
+      .sheet-scroll-box {
+        overflow: visible !important;
+        width: 210mm !important;
+        height: auto !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: transparent !important;
+      }
+      .sheet-stage {
+        width: 210mm !important;
+        height: 297mm !important;
+        transform: none !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .sheet-stage canvas {
+        width: 100% !important;
+        height: 100% !important;
+        display: block !important;
+      }
+      .insp-basic-field-box {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+      .sheet-field-input,
+      .sheet-field-select {
+        display: none !important;
+      }
+      .print-only-text {
+        display: flex !important;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        padding: 0 4px;
+        margin: 0;
+        color: #000000 !important;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .print-only-text.is-judge {
+        justify-content: center !important;
+        padding: 0 !important;
+        font-weight: 700 !important;
+      }
     }
   </style>
 </head>
@@ -1473,12 +1590,14 @@
     function printPropertySheets() {
       syncLayoutFromSettingsToActiveProperty();
       applyBoundSourceValuesToProperty(true);
+      renderAnnotations('work');
       window.print();
     }
 
     function exportPropertyPdf() {
       syncLayoutFromSettingsToActiveProperty();
       applyBoundSourceValuesToProperty(true);
+      renderAnnotations('work');
       const bldgName = getSanitizedPropertyFolderName();
       alert(`印刷ダイアログが開きます。送信先（プリンター）で「PDFに保存」を選択し、「${bldgName}」のPDFとして保存してください。`);
       window.print();
@@ -2594,8 +2713,9 @@
       for (const item of list) {
         const isSel = item.id === selectedFieldByContext[ctx];
         const isCircle = item.type === 'circle';
+        const isJudge = item.type === 'judge';
         const baseFs = Number(item.fontSize || getDefaultFontSize(item.type));
-        const fs = item.type === 'judge'
+        const fs = isJudge
           ? getEffectiveJudgeFontSize(baseFs, item.value)
           : baseFs;
 
@@ -2616,7 +2736,6 @@
           : (isCircle ? 'transparent' : (item.bindKey ? 'rgba(224, 242, 254, 0.72)' : 'rgba(248, 250, 252, 0.72)'));
         box.style.display = 'flex';
         box.style.alignItems = 'center';
-        box.style.boxSizing = 'border-box';
 
         if (isSel) {
           const handle = document.createElement('div');
@@ -2748,22 +2867,16 @@
           continue;
         }
 
+        const displayVal = item.value || (isJudge ? 'ー' : '');
         const printSpan = document.createElement('span');
-        printSpan.className = item.type === 'judge' ? 'print-only-text judge-symbol-text' : 'print-only-text';
+        printSpan.className = isJudge ? 'print-only-text is-judge' : 'print-only-text';
         printSpan.style.fontSize = `${fs}px`;
-        printSpan.style.justifyContent = item.type === 'judge' ? 'center' : 'flex-start';
-        printSpan.style.fontWeight = item.type === 'judge' ? '700' : '400';
-        printSpan.textContent = item.value || (item.type === 'judge' ? 'ー' : '');
+        printSpan.textContent = displayVal;
         box.appendChild(printSpan);
 
-        if (item.type === 'judge') {
+        if (isJudge) {
           const sel = document.createElement('select');
-          sel.className = 'judge-symbol-text';
-          sel.style.width = '100%';
-          sel.style.height = '100%';
-          sel.style.border = 'none';
-          sel.style.background = 'transparent';
-          sel.style.fontWeight = '700';
+          sel.className = 'sheet-field-select';
           sel.style.fontSize = `${fs}px`;
           for (const optVal of ['ー', '◯', '×', '/', '※']) {
             const opt = document.createElement('option');
@@ -2793,13 +2906,9 @@
         } else {
           const inp = document.createElement('input');
           inp.type = 'text';
+          inp.className = 'sheet-field-input';
           inp.value = item.value || '';
-          inp.style.width = '100%';
-          inp.style.height = '100%';
-          inp.style.border = 'none';
-          inp.style.background = 'transparent';
           inp.style.fontSize = `${fs}px`;
-          inp.style.padding = '0 4px';
           inp.onfocus = () => {
             if (selectedFieldByContext[ctx] !== item.id) {
               selectedFieldByContext[ctx] = item.id;
@@ -2808,7 +2917,11 @@
               syncCoordInputs(ctx);
             }
           };
-          inp.oninput = () => { item.value = inp.value; printSpan.textContent = inp.value; persistAll(); };
+          inp.oninput = () => {
+            item.value = inp.value;
+            printSpan.textContent = inp.value;
+            persistAll();
+          };
           box.appendChild(inp);
         }
 
