@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>社員・物件スケジュール管理カレンダー</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Noto Sans JP & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          },
+          boxShadow: {
+            'sticky-col': '4px 0 10px -2px rgba(15, 23, 42, 0.08)',
+            'sticky-row': '0 4px 10px -2px rgba(15, 23, 42, 0.08)',
+            'sheet': '0 -10px 30px -5px rgba(15, 23, 42, 0.18)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar & touch behaviors for smooth mobile/desktop experience */
+    html, body {
+      height: 100%;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .matrix-scroll {
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(100, 116, 139, 0.4) transparent;
+    }
+
+    .matrix-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .matrix-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .matrix-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+
+    .matrix-scroll::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(100, 116, 139, 0.55);
+    }
+
+    /* Sticky positioning helpers */
+    .sticky-corner {
+      position: sticky;
+      top: 0;
+      left: 0;
+      z-index: 40;
+    }
+
+    .sticky-top {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .sticky-left {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+    }
+
+    /* Subtle sheet transition */
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(18px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-sheet {
+      animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased flex flex-col h-screen overflow-hidden select-none sm:select-auto">
+
+  <!-- Top Application Header -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 z-50 shrink-0">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">社員・物件スケジュール管理</h1>
+        <p id="dateRangeLabel" class="text-[11px] sm:text-xs text-slate-500 truncate">半永久期間対応・同行者自動同期</p>
+      </div>
+    </div>
+
+    <!-- Action Controls -->
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+      <!-- Date Period Controls (1W / 1M / Jump / Span) -->
+      <div class="inline-flex items-center bg-slate-100 rounded-xl p-0.5 border border-slate-200">
+        <button id="prevMonthBtn" type="button" title="1ヶ月前へ移動"
+          class="p-2 sm:px-2 sm:py-1.5 rounded-lg text-slate-700 hover:bg-white hover:shadow-xs active:scale-95 transition flex items-center gap-0.5 text-xs font-medium">
+          <span>«</span>
+          <span class="hidden xl:inline">1ヶ月前</span>
+        </button>
+        <button id="prevPeriodBtn" type="button" title="7日前へ移動"
+          class="p-2 sm:px-2 sm:py-1.5 rounded-lg text-slate-700 hover:bg-white hover:shadow-xs active:scale-95 transition flex items-center gap-1 text-xs font-medium">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          <span class="hidden md:inline">前へ</span>
+        </button>
+        <button id="todayBtn" type="button"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 hover:bg-white hover:shadow-xs active:scale-95 transition">
+          今日
+        </button>
+        <button id="nextPeriodBtn" type="button" title="7日後へ移動"
+          class="p-2 sm:px-2 sm:py-1.5 rounded-lg text-slate-700 hover:bg-white hover:shadow-xs active:scale-95 transition flex items-center gap-1 text-xs font-medium">
+          <span class="hidden md:inline">次へ</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+        <button id="nextMonthBtn" type="button" title="1ヶ月後へ移動"
+          class="p-2 sm:px-2 sm:py-1.5 rounded-lg text-slate-700 hover:bg-white hover:shadow-xs active:scale-95 transition flex items-center gap-0.5 text-xs font-medium">
+          <span class="hidden xl:inline">1ヶ月後</span>
+          <span>»</span>
+        </button>
+      </div>
+
+      <!-- Direct Date Jump -->
+      <label class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs text-slate-600" title="指定日付へジャンプ">
+        <span class="hidden sm:inline font-medium text-slate-500">日付移動</span>
+        <input id="jumpDateInput" type="date" aria-label="指定日付へジャンプ"
+          class="text-xs text-slate-800 font-semibold bg-transparent outline-none cursor-pointer" />
+      </label>
+
+      <!-- Span Selector (14 / 31 / 60 days) -->
+      <select id="spanDaysSelect" aria-label="表示日数" title="一度に表示する日数"
+        class="bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs font-semibold text-slate-700 outline-none cursor-pointer">
+        <option value="14">14日表示</option>
+        <option value="31">31日表示</option>
+        <option value="60">60日表示</option>
+      </select>
+
+      <!-- Roster Drawer Toggle Button -->
+      <button id="openRosterBtn" type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>社員名簿登録</span>
+      </button>
+
+      <!-- Backup / Restore Menu Button -->
+      <button id="openBackupBtn" type="button" title="バックアップ・復元"
+        class="inline-flex items-center justify-center p-2 sm:px-2.5 sm:py-2 rounded-xl bg-white hover:bg-slate-100 active:scale-95 text-slate-700 border border-slate-200 text-xs font-medium transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span class="hidden lg:inline ml-1">入出力</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Sub-bar Legend & Quick Info -->
+  <div class="bg-slate-100/90 border-b border-slate-200/80 px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-600 shrink-0">
+    <div class="flex items-center flex-wrap gap-3">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-xs bg-brand-600 inline-block"></span>
+        <span>主担当予定</span>
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block"></span>
+        <span>同行予定（自動反映）</span>
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span>
+        <span>日・祝日</span>
+      </span>
+      <span class="text-slate-400 hidden sm:inline">|</span>
+      <span id="autoExtendHint" class="text-slate-500">端までスクロールすると自動で前後日を追加</span>
+    </div>
+    <div id="countsSummary" class="text-slate-500 font-medium"></div>
+  </div>
+
+  <!-- Main Schedule Matrix Container -->
+  <main class="flex-1 min-h-0 relative bg-white">
+    <div id="matrixScrollContainer" class="matrix-scroll w-full h-full">
+      <table id="scheduleTable" class="border-collapse w-max min-w-full text-left">
+        <thead id="scheduleThead"></thead>
+        <tbody id="scheduleTbody" class="divide-y divide-slate-200"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-md"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: Schedule Entry / Edit Modal (中央セルタップ時)                -->
+  <!-- ===================================================================== -->
+  <div id="scheduleModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-sheet border border-slate-200 max-h-[92vh] flex flex-col animate-sheet overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="scheduleModalTitle" class="text-base sm:text-lg font-bold text-slate-900">予定の登録・編集</h2>
+          <p id="scheduleModalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="closeScheduleModalBtn" type="button" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="閉じる">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Existing schedules list for this cell (if multiple exist) -->
+      <div id="cellExistingItemsBox" class="hidden px-5 pt-3 pb-1 bg-slate-50/80 border-b border-slate-100 shrink-0">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold text-slate-500">このセルの予定一覧（タップで切替・新規追加可能）</span>
+          <button id="newScheduleForCellBtn" type="button" class="text-xs font-semibold text-brand-600 hover:text-brand-700 px-2 py-0.5 rounded-lg hover:bg-brand-50 transition">
+            + 新規追加
+          </button>
+        </div>
+        <div id="cellExistingItemsList" class="flex gap-2 overflow-x-auto pb-2"></div>
+      </div>
+
+      <!-- Modal Form Body -->
+      <form id="scheduleForm" class="p-5 overflow-y-auto space-y-4 flex-1">
+        <input type="hidden" id="schedId" />
+
+        <!-- Companion notice banner when viewing a schedule via companion sync -->
+        <div id="companionSyncBanner" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+          <p class="font-semibold flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>同行者として自動反映されている予定です</span>
+          </p>
+          <p id="companionSyncDetail" class="mt-1 text-amber-800"></p>
+        </div>
+
+        <!-- Primary Employee & Date Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="schedEmployeeId" class="block text-xs font-bold text-slate-700 mb-1.5">
+              主担当社員 <span class="text-rose-500">*</span>
+            </label>
+            <select id="schedEmployeeId" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"></select>
+          </div>
+          <div>
+            <label for="schedDate" class="block text-xs font-bold text-slate-700 mb-1.5">
+              日付 <span class="text-rose-500">*</span>
+            </label>
+            <input type="date" id="schedDate" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition" />
+          </div>
+        </div>
+
+        <!-- Time Selection (Presets + Custom Start/End) -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">
+            時間 <span class="text-rose-500">*</span>
+          </label>
+          <div class="flex flex-wrap gap-1.5 mb-2" id="timePresetButtons">
+            <button type="button" data-time="08:30 - 12:00" class="time-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 border border-slate-200 transition">午前 (08:30〜12:00)</button>
+            <button type="button" data-time="13:00 - 17:30" class="time-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 border border-slate-200 transition">午後 (13:00〜17:30)</button>
+            <button type="button" data-time="08:30 - 17:30" class="time-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 border border-slate-200 transition">終日 (08:30〜17:30)</button>
+            <button type="button" data-time="終日（調整中）" class="time-preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 border border-slate-200 transition">終日（調整中）</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 items-center">
+            <div>
+              <span class="block text-[11px] text-slate-500 mb-0.5">開始時刻</span>
+              <input type="time" id="schedStartTime" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition" />
+            </div>
+            <div>
+              <span class="block text-[11px] text-slate-500 mb-0.5">終了時刻</span>
+              <input type="time" id="schedEndTime" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition" />
+            </div>
+          </div>
+          <div class="mt-2">
+            <input type="text" id="schedTimeText" placeholder="例: 09:00 - 11:30 または 終日" required
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition" />
+          </div>
+        </div>
+
+        <!-- Property / Site Name (物件名) -->
+        <div>
+          <label for="schedProperty" class="block text-xs font-bold text-slate-700 mb-1.5">
+            物件名 <span class="text-rose-500">*</span>
+          </label>
+          <input type="text" id="schedProperty" required placeholder="例: ○○邸新築工事 / △△マンション改修"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition" />
+        </div>
+
+        <!-- Work Details (内容) -->
+        <div>
+          <label for="schedContent" class="block text-xs font-bold text-slate-700 mb-1.5">
+            内容
+          </label>
+          <textarea id="schedContent" rows="2" placeholder="作業内容、打合せ事項、搬入情報など"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition resize-none"></textarea>
+        </div>
+
+        <!-- Companions (同行者 - 社員＆協力業者プルダウン) -->
+        <div class="rounded-2xl bg-slate-50 border border-slate-200/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-800">
+              同行者（社員・協力業者から選択）
+            </label>
+            <span class="text-[11px] text-brand-700 font-medium">※社員選択時は該当日欄にも表示</span>
+          </div>
+
+          <!-- Companion 1 -->
+          <div>
+            <label for="companion1Select" class="block text-[11px] font-medium text-slate-600 mb-1">同行者 ①</label>
+            <select id="companion1Select" class="companion-select w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"></select>
+          </div>
+
+          <!-- Companion 2 -->
+          <div>
+            <label for="companion2Select" class="block text-[11px] font-medium text-slate-600 mb-1">同行者 ②</label>
+            <select id="companion2Select" class="companion-select w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"></select>
+          </div>
+
+          <!-- Companion 3 -->
+          <div>
+            <label for="companion3Select" class="block text-[11px] font-medium text-slate-600 mb-1">同行者 ③</label>
+            <select id="companion3Select" class="companion-select w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition"></select>
+          </div>
+        </div>
+      </form>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <button id="deleteScheduleBtn" type="button" class="hidden inline-flex items-center gap-1 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-semibold border border-rose-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            <span>削除</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="cancelScheduleBtn" type="button" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold border border-slate-300 transition">
+            キャンセル
+          </button>
+          <button id="saveScheduleBtn" type="button" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            保存する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: Roster Registration Modal (社員名簿登録欄：社員＆協力業者)   -->
+  <!-- ===================================================================== -->
+  <div id="rosterModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-sheet border border-slate-200 max-h-[92vh] flex flex-col animate-sheet overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="rosterModalTitle">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="rosterModalTitle" class="text-base sm:text-lg font-bold text-slate-900">社員名簿登録</h2>
+          <p class="text-xs text-slate-500 mt-0.5">カレンダー左欄に表示する「社員」と、同行者選択用の「協力業者」を管理します</p>
+        </div>
+        <button id="closeRosterModalBtn" type="button" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="閉じる">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Tabs: 社員 / 協力業者 -->
+      <div class="px-5 pt-3 bg-slate-50/70 border-b border-slate-200 flex gap-2 shrink-0">
+        <button id="tabEmployeeBtn" type="button"
+          class="roster-tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 border-brand-600 text-brand-700 bg-white transition">
+          社員（カレンダー左欄に表示）
+        </button>
+        <button id="tabPartnerBtn" type="button"
+          class="roster-tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+          協力業者（同行者のみ・左欄非表示）
+        </button>
+      </div>
+
+      <!-- Roster Body -->
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- Add / Edit Form -->
+        <form id="rosterForm" class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+          <input type="hidden" id="rosterEditId" />
+          <div class="flex items-center justify-between">
+            <h3 id="rosterFormHeading" class="text-xs sm:text-sm font-bold text-slate-800">新規社員を追加</h3>
+            <button id="cancelRosterEditBtn" type="button" class="hidden text-xs text-slate-500 hover:text-slate-800 underline">
+              編集を中止
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="rosterNameInput" class="block text-xs font-semibold text-slate-700 mb-1">
+                氏名 <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="rosterNameInput" required placeholder="例: 佐藤 健太"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none" />
+            </div>
+            <div id="partnerCompanyField" class="hidden">
+              <label for="rosterCompanyInput" class="block text-xs font-semibold text-slate-700 mb-1">
+                協力会社・屋号名
+              </label>
+              <input type="text" id="rosterCompanyInput" placeholder="例: ○○電気工事 / △△設備"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none" />
+            </div>
+            <div id="employeeRoleField">
+              <label for="rosterRoleInput" class="block text-xs font-semibold text-slate-700 mb-1">
+                部署・役職（任意）
+              </label>
+              <input type="text" id="rosterRoleInput" placeholder="例: 施工管理 / 営業"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none" />
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button id="saveRosterItemBtn" type="submit"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span id="rosterSubmitLabel">名簿に追加</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Registered List -->
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <h4 id="rosterListHeading" class="text-xs sm:text-sm font-bold text-slate-700">登録済み社員一覧</h4>
+            <span id="rosterListCount" class="text-xs text-slate-500"></span>
+          </div>
+          <div id="rosterItemsList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+        <button id="doneRosterBtn" type="button" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold transition">
+          完了
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: Backup / Export / Import / Reset Modal                      -->
+  <!-- ===================================================================== -->
+  <div id="backupModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-sheet border border-slate-200 animate-sheet overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 id="backupModalTitle" class="text-base font-bold text-slate-900">データ入出力・初期化</h2>
+        <button id="closeBackupModalBtn" type="button" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          社員名簿・協力業者・スケジュールデータはブラウザ（localStorage）に自動保存されます。機種変更やバックアップ用にJSONファイルで書き出し・読み込みができます。
+        </p>
+
+        <div class="grid grid-cols-1 gap-2.5">
+          <button id="exportJsonBtn" type="button" class="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 text-sm font-semibold transition">
+            <span>JSONバックアップを書き出し</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          </button>
+
+          <label class="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold cursor-pointer transition">
+            <span>JSONファイルを読み込む</span>
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+
+          <button id="resetSampleDataBtn" type="button" class="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold transition mt-2">
+            <span>初期サンプルデータに戻す</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: Custom Confirmation Dialog (ブラウザ確認ダイアログ代替)     -->
+  <!-- ===================================================================== -->
+  <div id="confirmModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl border border-slate-200 p-5 animate-sheet" role="alertdialog" aria-modal="true">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">確認</h3>
+      <p id="confirmMessage" class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">
+          キャンセル
+        </button>
+        <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold transition">
+          削除する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 社員・物件スケジュール管理カレンダー
+     * - 左列：社員（行として表示）
+     * - 上行：14日間の日付（前へ/次へ/今日でシフト可能、横・縦スクロール対応）
+     * - 中央セル：タップで予定登録・編集モーダルを表示
+     * - 名簿登録：社員（左欄表示）と協力業者（左欄非表示・同行者プルダウン選択可）を管理
+     * - 同行者連動：同行者に選ばれた社員の欄にも該当日付で予定を自動表示
+     */
+
+    const STORAGE_KEY = 'schedule_matrix_app_v1';
+    const DEFAULT_DAYS_COUNT = 14;
+    const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'];
+
+    // Japanese holiday helper (covers fixed holidays & Happy Mondays across years)
+    function getNthWeekdayOfMonth(year, monthIndex, weekday, nth) {
+      const first = new Date(year, monthIndex, 1);
+      const offset = (weekday - first.getDay() + 7) % 7;
+      const day = 1 + offset + (nth - 1) * 7;
+      return new Date(year, monthIndex, day);
+    }
+
+    function isJapaneseHoliday(date) {
+      const y = date.getFullYear();
+      const m = date.getMonth() + 1;
+      const d = date.getDate();
+      const dow = date.getDay();
+
+      const fixed = new Set([
+        '1-1',  // 元日
+        '2-11', // 建国記念の日
+        '2-23', // 天皇誕生日
+        '4-29', // 昭和の日
+        '5-3',  // 憲法記念日
+        '5-4',  // みどりの日
+        '5-5',  // こどもの日
+        '8-11', // 山の日
+        '11-3', // 文化の日
+        '11-23' // 勤労感謝の日
+      ]);
+      if (fixed.has(`${m}-${d}`)) return true;
+
+      // 成人の日 (1月第2月曜), 海の日 (7月第3月曜), 敬老の日 (9月第3月曜), スポーツの日 (10月第2月曜)
+      const happyMondays = [
+        getNthWeekdayOfMonth(y, 0, 1, 2),
+        getNthWeekdayOfMonth(y, 6, 1, 3),
+        getNthWeekdayOfMonth(y, 8, 1, 3),
+        getNthWeekdayOfMonth(y, 9, 1, 2)
+      ];
+      if (happyMondays.some(dt => dt.getMonth() === date.getMonth() && dt.getDate() === d)) {
+        return true;
+      }
+
+      // 春分の日・秋分の日 (近似式)
+      const vernalDay = Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+      const autumnDay = Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+      if ((m === 3 && d === vernalDay) || (m === 9 && d === autumnDay)) {
+        return true;
+      }
+
+      // 振替休日（日曜が祝日の場合、翌日以降で祝日でない最初の平日）
+      if (dow !== 0) {
+        const prev = addDays(date, -1);
+        if (prev.getDay() === 0 && isJapaneseHoliday(prev)) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    // Date utility helpers (local timezone safe)
+    function formatDateISO(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseDateISO(isoStr) {
+      const [y, m, d] = isoStr.split('-').map(Number);
+      return new Date(y, (m || 1) - 1, d || 1);
+    }
+
+    function addDays(date, days) {
+      const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      copy.setDate(copy.getDate() + days);
+      return copy;
+    }
+
+    function addMonthsClamped(date, months) {
+      const targetMonthStart = new Date(date.getFullYear(), date.getMonth() + months, 1);
+      const lastDay = new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth() + 1, 0).getDate();
+      const day = Math.min(date.getDate(), lastDay);
+      return new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth(), day);
+    }
+
+    function formatShortDate(isoStr) {
+      const dt = parseDateISO(isoStr);
+      const m = dt.getMonth() + 1;
+      const d = dt.getDate();
+      const w = WEEKDAYS_JA[dt.getDay()];
+      const holiday = isJapaneseHoliday(dt);
+      return {
+        label: `${m}/${d}`,
+        weekday: w,
+        dayOfWeek: dt.getDay(),
+        isHoliday: holiday,
+        full: `${dt.getFullYear()}年${m}月${d}日（${w}${holiday ? '・祝' : ''}）`
+      };
+    }
+
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    // Build realistic initial sample data anchored around today
+    function createInitialData() {
+      const today = new Date();
+      const d0 = formatDateISO(today);
+      const d1 = formatDateISO(addDays(today, 1));
+      const d2 = formatDateISO(addDays(today, 2));
+      const d3 = formatDateISO(addDays(today, 3));
+      const d5 = formatDateISO(addDays(today, 5));
+
+      const employees = [
+        { id: 'emp_1', name: '佐藤 健太', role: '施工管理' },
+        { id: 'emp_2', name: '鈴木 美咲', role: '設計・積算' },
+        { id: 'emp_3', name: '高橋 誠', role: '現場監督' },
+        { id: 'emp_4', name: '伊藤 陽菜', role: '営業・担当' },
+        { id: 'emp_5', name: '渡辺 翔太', role: '施工管理' }
+      ];
+
+      // 協力業者（左欄には表示せず、同行者プルダウンで選択可能）
+      const partners = [
+        { id: 'prt_1', name: '田中 浩二', company: '関西電気工業' },
+        { id: 'prt_2', name: '中村 拓也', company: '阪神設備工事' },
+        { id: 'prt_3', name: '小林 誠一', company: '武庫川内装' }
+      ];
+
+      const schedules = [
+        {
+          id: 'sch_1',
+          employeeId: 'emp_1',
+          date: d0,
+          time: '09:00 - 12:00',
+          property: '尼崎中央ビル 改修工事',
+          content: '受変電設備の現場調査および工程打合せ',
+          companions: ['emp_2', 'prt_1'] // 鈴木美咲（社員）＆田中浩二（協力業者）
+        },
+        {
+          id: 'sch_2',
+          employeeId: 'emp_3',
+          date: d1,
+          time: '08:30 - 17:00',
+          property: '武庫之荘 ○○邸新築工事',
+          content: '基礎配筋検査・生コン打設立会い',
+          companions: ['emp_5', 'prt_2'] // 渡辺翔太（社員）＆中村拓也（協力業者）
+        },
+        {
+          id: 'sch_3',
+          employeeId: 'emp_4',
+          date: d2,
+          time: '13:30 - 15:30',
+          property: '西宮北口 店舗リニューアル',
+          content: '施主様・内装業者との最終仕様確認',
+          companions: ['emp_1', 'prt_3'] // 佐藤健太（社員）＆小林誠一（協力業者）
+        },
+        {
+          id: 'sch_4',
+          employeeId: 'emp_2',
+          date: d3,
+          time: '10:00 - 12:00',
+          property: '伊丹 物流倉庫増築',
+          content: '図面整合チェックおよび資材搬入ルート確認',
+          companions: ['emp_3']
+        },
+        {
+          id: 'sch_5',
+          employeeId: 'emp_5',
+          date: d5,
+          time: '13:00 - 17:00',
+          property: '宝塚 分譲マンション共用部',
+          content: '防水工事中間検査・写真撮影',
+          companions: ['prt_1']
+        }
+      ];
+
+      return { employees, partners, schedules };
+    }
+
+    // Application State
+    let state = {
+      employees: [],
+      partners: [],
+      schedules: [],
+      startDateISO: formatDateISO(new Date()),
+      visibleDays: DEFAULT_DAYS_COUNT,
+      rosterTab: 'employee', // 'employee' | 'partner'
+      confirmCallback: null,
+      isAutoExtending: false
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.employees) && Array.isArray(parsed.partners) && Array.isArray(parsed.schedules)) {
+            state.employees = parsed.employees;
+            state.partners = parsed.partners;
+            state.schedules = parsed.schedules;
+            if (parsed.startDateISO) {
+              state.startDateISO = parsed.startDateISO;
+            }
+            if (parsed.visibleDays && [14, 31, 60].includes(Number(parsed.visibleDays))) {
+              state.visibleDays = Number(parsed.visibleDays);
+            }
+            return;
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load from localStorage:', err);
+      }
+
+      const initial = createInitialData();
+      state.employees = initial.employees;
+      state.partners = initial.partners;
+      state.schedules = initial.schedules;
+      state.startDateISO = formatDateISO(new Date());
+      state.visibleDays = DEFAULT_DAYS_COUNT;
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          employees: state.employees,
+          partners: state.partners,
+          schedules: state.schedules,
+          startDateISO: state.startDateISO,
+          visibleDays: state.visibleDays
+        }));
+      } catch (err) {
+        console.error('Failed to save to localStorage:', err);
+        showToast('保存容量の上限に達した可能性があります', 'error');
+      }
+    }
+
+    // Toast Notification
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bgClass = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'success'
+        ? 'bg-slate-900 text-white'
+        : 'bg-slate-800 text-white';
+
+      el.className = `${bgClass} px-4 py-2.5 rounded-2xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-200`;
+      el.textContent = message;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 220);
+      }, 2400);
+    }
+
+    // Custom Confirm Dialog (replaces confirm())
+    function openConfirmDialog({ title = '確認', message, okText = '削除する', onConfirm }) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      document.getElementById('confirmOkBtn').textContent = okText;
+      state.confirmCallback = onConfirm;
+
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmDialog() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      state.confirmCallback = null;
+    }
+
+    // Lookup helpers
+    function findPersonById(personId) {
+      if (!personId) return null;
+      const emp = state.employees.find(e => e.id === personId);
+      if (emp) return { ...emp, type: 'employee', label: emp.name };
+      const prt = state.partners.find(p => p.id === personId);
+      if (prt) {
+        const companyPart = prt.company ? `（${prt.company}）` : '';
+        return { ...prt, type: 'partner', label: `${prt.name}${companyPart}` };
+      }
+      return null;
+    }
+    function getVisibleDates() {
+      const start = parseDateISO(state.startDateISO);
+      const count = Math.max(7, Number(state.visibleDays) || DEFAULT_DAYS_COUNT);
+      const list = [];
+      for (let i = 0; i < count; i++) {
+        list.push(formatDateISO(addDays(start, i)));
+      }
+      return list;
+    }
+
+    /**
+     * 特定社員・特定日付に表示すべき予定一覧を取得
+     * 1. employeeId が該当社員である主担当予定 (role: 'primary')
+     * 2. companions に該当社員IDが含まれる同行予定 (role: 'companion')
+     */
+    function getCellEntries(employeeId, dateISO) {
+      const entries = [];
+      for (const sch of state.schedules) {
+        if (sch.date !== dateISO) continue;
+        if (sch.employeeId === employeeId) {
+          entries.push({ schedule: sch, role: 'primary' });
+        } else if (Array.isArray(sch.companions) && sch.companions.includes(employeeId)) {
+          entries.push({ schedule: sch, role: 'companion' });
+        }
+      }
+      // Sort roughly by time string
+      entries.sort((a, b) => (a.schedule.time || '').localeCompare(b.schedule.time || ''));
+      return entries;
+    }
+
+    // =======================================================================
+    // RENDER MATRIX (左：社員名、上：日付、中央：予定セル)
+    // =======================================================================
+    function renderMatrix() {
+      const dates = getVisibleDates();
+      const todayISO = formatDateISO(new Date());
+
+      // Sync jump input & span select with current state
+      const jumpInput = document.getElementById('jumpDateInput');
+      if (jumpInput) jumpInput.value = state.startDateISO;
+      const spanSelect = document.getElementById('spanDaysSelect');
+      if (spanSelect) spanSelect.value = String(state.visibleDays);
+
+      // Update range label in top header
+      const firstInfo = formatShortDate(dates[0]);
+      const lastInfo = formatShortDate(dates[dates.length - 1]);
+      document.getElementById('dateRangeLabel').textContent =
+        `${firstInfo.full} 〜 ${lastInfo.full}（${dates.length}日間表示・半永久移動対応）`;
+
+      document.getElementById('countsSummary').textContent =
+        `社員 ${state.employees.length}名 ／ 協力業者 ${state.partners.length}名 ／ 予定 ${state.schedules.length}件`;
+
+      // Render THEAD
+      const thead = document.getElementById('scheduleThead');
+      let headHtml = `<tr>`;
+      headHtml += `
+        <th class="sticky-corner bg-slate-100 border-b border-r border-slate-300 px-3 py-2.5 min-w-[116px] sm:min-w-[152px] shadow-sticky-col align-bottom">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-slate-700">社員名</span>
+            <button type="button" onclick="openRosterModal('employee')" class="text-[10px] text-brand-600 hover:underline font-semibold">編集</button>
+          </div>
+        </th>
+      `;
+
+      dates.forEach(dateISO => {
+        const info = formatShortDate(dateISO);
+        const isToday = dateISO === todayISO;
+        const isRedDay = info.dayOfWeek === 0 || info.isHoliday;
+        const isSat = !isRedDay && info.dayOfWeek === 6;
+
+        let dayColor = 'text-slate-800';
+        let subColor = 'text-slate-500';
+        let cellBg = 'bg-slate-50';
+
+        if (isToday) {
+          cellBg = 'bg-brand-50';
+          dayColor = 'text-brand-700';
+          subColor = 'text-brand-600 font-bold';
+        } else if (isRedDay) {
+          dayColor = 'text-rose-600';
+          subColor = 'text-rose-500 font-semibold';
+        } else if (isSat) {
+          dayColor = 'text-sky-600';
+          subColor = 'text-sky-500';
+        }
+
+        const dayTag = info.isHoliday ? `${info.weekday}・祝` : info.weekday;
+
+        headHtml += `
+          <th class="sticky-top ${cellBg} border-b border-r border-slate-200 px-2 py-2 min-w-[112px] sm:min-w-[132px] text-center align-middle">
+            <div class="flex flex-col items-center leading-tight">
+              <span class="text-[10px] ${subColor}">${isToday ? '今日・' : ''}${dayTag}</span>
+              <span class="text-xs sm:text-sm font-bold ${dayColor}">${info.label}</span>
+            </div>
+          </th>
+        `;
+      });
+      headHtml += `</tr>`;
+      thead.innerHTML = headHtml;
+
+      // Render TBODY
+      const tbody = document.getElementById('scheduleTbody');
+      if (state.employees.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${dates.length + 1}" class="px-6 py-14 text-center text-sm text-slate-500">
+              表示する社員が登録されていません。「社員名簿登録」から社員を追加してください。
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      let bodyHtml = '';
+      state.employees.forEach((emp, rowIndex) => {
+        const rowStripe = rowIndex % 2 === 1 ? 'bg-slate-50/40' : 'bg-white';
+        bodyHtml += `<tr class="${rowStripe}">`;
+
+        // Fixed left column: Employee name
+        bodyHtml += `
+          <td class="sticky-left ${rowStripe} border-r border-slate-300 px-3 py-2.5 min-w-[116px] sm:min-w-[152px] shadow-sticky-col align-top">
+            <div class="font-bold text-xs sm:text-sm text-slate-900 leading-snug">${escapeHTML(emp.name)}</div>
+            ${emp.role ? `<div class="text-[10px] sm:text-[11px] text-slate-500 truncate mt-0.5">${escapeHTML(emp.role)}</div>` : ''}
+          </td>
+        `;
+
+        // Central cells for each date
+        dates.forEach(dateISO => {
+          const isToday = dateISO === todayISO;
+          const entries = getCellEntries(emp.id, dateISO);
+          const todayTint = isToday ? 'bg-brand-50/35' : '';
+
+          let cardsHtml = '';
+          entries.forEach(({ schedule, role }) => {
+            const isCompanion = role === 'companion';
+            const primaryPerson = findPersonById(schedule.employeeId);
+            const companionNames = (schedule.companions || [])
+              .map(cid => findPersonById(cid))
+              .filter(Boolean)
+              .map(p => p.name);
+
+            if (isCompanion) {
+              // 同行として表示されるカード（明確なアクセント＋主担当表示）
+              cardsHtml += `
+                <div class="rounded-lg bg-amber-50 hover:bg-amber-100/90 border border-amber-300/90 border-l-4 border-l-amber-500 px-2 py-1.5 text-left transition shadow-2xs">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-[10px] font-bold text-amber-800 truncate">${escapeHTML(schedule.time || '')}</span>
+                    <span class="shrink-0 text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-200/80 text-amber-900">同行</span>
+                  </div>
+                  <div class="text-[11px] sm:text-xs font-bold text-slate-900 line-clamp-2 mt-0.5 leading-snug">${escapeHTML(schedule.property)}</div>
+                  <div class="text-[10px] text-amber-900/80 truncate mt-0.5">主: ${escapeHTML(primaryPerson ? primaryPerson.name : '未設定')}</div>
+                </div>
+              `;
+            } else {
+              // 主担当として表示されるカード
+              cardsHtml += `
+                <div class="rounded-lg bg-brand-50/90 hover:bg-brand-100/90 border border-brand-200 border-l-4 border-l-brand-600 px-2 py-1.5 text-left transition shadow-2xs">
+                  <div class="text-[10px] font-bold text-brand-800 truncate">${escapeHTML(schedule.time || '')}</div>
+                  <div class="text-[11px] sm:text-xs font-bold text-slate-900 line-clamp-2 mt-0.5 leading-snug">${escapeHTML(schedule.property)}</div>
+                  ${schedule.content ? `<div class="text-[10px] text-slate-600 line-clamp-1 mt-0.5">${escapeHTML(schedule.content)}</div>` : ''}
+                  ${companionNames.length > 0 ? `<div class="text-[10px] text-brand-700 font-medium truncate mt-0.5">同行: ${escapeHTML(companionNames.join(', '))}</div>` : ''}
+                </div>
+              `;
+            }
+          });
+
+          bodyHtml += `
+            <td onclick="handleCellClick('${emp.id}', '${dateISO}')"
+              class="border-r border-slate-200 p-1.5 min-w-[112px] sm:min-w-[132px] h-[84px] sm:h-[94px] align-top cursor-pointer hover:bg-slate-100/80 active:bg-brand-50/60 transition ${todayTint}">
+              <div class="flex flex-col gap-1.5 min-h-full">
+                ${cardsHtml}
+                ${entries.length === 0 ? `<div class="flex-1 flex items-center justify-center opacity-0 hover:opacity-100 focus-within:opacity-100 transition text-[11px] text-slate-400 font-medium">+ 追加</div>` : ''}
+              </div>
+            </td>
+          `;
+        });
+
+        bodyHtml += `</tr>`;
+      });
+
+      tbody.innerHTML = bodyHtml;
+    }
+
+    // =======================================================================
+    // SCHEDULE MODAL LOGIC (時間・物件名・内容・同行者プルダウン選択)
+    // =======================================================================
+    let activeCellContext = { employeeId: null, dateISO: null };
+
+    function populateScheduleSelects(selectedEmployeeId, selectedCompanions = []) {
+      const empSelect = document.getElementById('schedEmployeeId');
+      empSelect.innerHTML = state.employees
+        .map(e => `<option value="${e.id}" ${e.id === selectedEmployeeId ? 'selected' : ''}>${escapeHTML(e.name)}${e.role ? ` (${escapeHTML(e.role)})` : ''}</option>`)
+        .join('');
+
+      // Companion options: 社員 (Employees) + 協力業者 (Partners)
+      const compSelects = document.querySelectorAll('.companion-select');
+      compSelects.forEach((sel, idx) => {
+        const chosenVal = selectedCompanions[idx] || '';
+        let html = `<option value="">選択なし</option>`;
+
+        if (state.employees.length > 0) {
+          html += `<optgroup label="【社員】カレンダー左欄にも同期表示">`;
+          state.employees.forEach(e => {
+            const isSelected = e.id === chosenVal ? 'selected' : '';
+            html += `<option value="${e.id}" ${isSelected}>${escapeHTML(e.name)}${e.role ? `（${escapeHTML(e.role)}）` : ''}</option>`;
+          });
+          html += `</optgroup>`;
+        }
+
+        if (state.partners.length > 0) {
+          html += `<optgroup label="【協力業者】同行者のみ">`;
+          state.partners.forEach(p => {
+            const isSelected = p.id === chosenVal ? 'selected' : '';
+            const compLabel = p.company ? ` [${escapeHTML(p.company)}]` : '';
+            html += `<option value="${p.id}" ${isSelected}>${escapeHTML(p.name)}${compLabel}</option>`;
+          });
+          html += `</optgroup>`;
+        }
+
+        sel.innerHTML = html;
+      });
+    }
+
+    function handleCellClick(employeeId, dateISO) {
+      activeCellContext = { employeeId, dateISO };
+      const entries = getCellEntries(employeeId, dateISO);
+
+      const box = document.getElementById('cellExistingItemsBox');
+      const listEl = document.getElementById('cellExistingItemsList');
+
+      if (entries.length > 0) {
+        box.classList.remove('hidden');
+        listEl.innerHTML = entries.map(({ schedule, role }) => {
+          const badge = role === 'companion' ? '同行' : '主担当';
+          return `
+            <button type="button" onclick="loadScheduleIntoForm('${schedule.id}', '${role}')"
+              class="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 text-left transition max-w-[190px]">
+              <div class="text-[10px] font-bold text-brand-700">${badge}・${escapeHTML(schedule.time)}</div>
+              <div class="text-xs font-bold text-slate-800 truncate">${escapeHTML(schedule.property)}</div>
+            </button>
+          `;
+        }).join('');
+
+        // Open first item in cell
+        loadScheduleIntoForm(entries[0].schedule.id, entries[0].role);
+      } else {
+        box.classList.add('hidden');
+        listEl.innerHTML = '';
+        prepareNewScheduleForm(employeeId, dateISO);
+      }
+
+      openModal('scheduleModal');
+    }
+
+    function prepareNewScheduleForm(employeeId, dateISO) {
+      const dateInfo = formatShortDate(dateISO);
+      const emp = findPersonById(employeeId);
+
+      document.getElementById('scheduleModalTitle').textContent = '新規予定の登録';
+      document.getElementById('scheduleModalSubtitle').textContent =
+        `${dateInfo.full} ／ ${emp ? emp.label : ''}`;
+
+      document.getElementById('schedId').value = '';
+      document.getElementById('schedDate').value = dateISO;
+      document.getElementById('schedStartTime').value = '09:00';
+      document.getElementById('schedEndTime').value = '12:00';
+      document.getElementById('schedTimeText').value = '09:00 - 12:00';
+      document.getElementById('schedProperty').value = '';
+      document.getElementById('schedContent').value = '';
+      document.getElementById('companionSyncBanner').classList.add('hidden');
+      document.getElementById('deleteScheduleBtn').classList.add('hidden');
+
+      populateScheduleSelects(employeeId, []);
+    }
+
+    function loadScheduleIntoForm(scheduleId, role = 'primary') {
+      const sch = state.schedules.find(s => s.id === scheduleId);
+      if (!sch) return;
+
+      const dateInfo = formatShortDate(sch.date);
+      const primaryPerson = findPersonById(sch.employeeId);
+
+      document.getElementById('scheduleModalTitle').textContent = '予定の編集';
+      document.getElementById('scheduleModalSubtitle').textContent = `${dateInfo.full}`;
+
+      document.getElementById('schedId').value = sch.id;
+      document.getElementById('schedDate').value = sch.date;
+      document.getElementById('schedTimeText').value = sch.time || '';
+      document.getElementById('schedProperty').value = sch.property || '';
+      document.getElementById('schedContent').value = sch.content || '';
+
+      // Try to extract HH:MM range if present
+      const match = (sch.time || '').match(/(\d{2}:\d{2})\s*[-〜~]\s*(\d{2}:\d{2})/);
+      if (match) {
+        document.getElementById('schedStartTime').value = match[1];
+        document.getElementById('schedEndTime').value = match[2];
+      } else {
+        document.getElementById('schedStartTime').value = '';
+        document.getElementById('schedEndTime').value = '';
+      }
+
+      const banner = document.getElementById('companionSyncBanner');
+      if (role === 'companion' && primaryPerson) {
+        banner.classList.remove('hidden');
+        document.getElementById('companionSyncDetail').textContent =
+          `主担当は「${primaryPerson.label}」さんです。内容を更新すると両方の欄に反映されます。`;
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      document.getElementById('deleteScheduleBtn').classList.remove('hidden');
+      populateScheduleSelects(sch.employeeId, sch.companions || []);
+    }
+
+    function syncStartEndToTimeText() {
+      const start = document.getElementById('schedStartTime').value;
+      const end = document.getElementById('schedEndTime').value;
+      if (start && end) {
+        document.getElementById('schedTimeText').value = `${start} - ${end}`;
+      } else if (start) {
+        document.getElementById('schedTimeText').value = `${start}〜`;
+      }
+    }
+
+    function saveScheduleFromModal() {
+      const idVal = document.getElementById('schedId').value.trim();
+      const employeeId = document.getElementById('schedEmployeeId').value;
+      const date = document.getElementById('schedDate').value;
+      const time = document.getElementById('schedTimeText').value.trim();
+      const property = document.getElementById('schedProperty').value.trim();
+      const content = document.getElementById('schedContent').value.trim();
+
+      if (!employeeId) {
+        showToast('主担当社員を選択してください', 'error');
+        return;
+      }
+      if (!date) {
+        showToast('日付を入力してください', 'error');
+        return;
+      }
+      if (!time) {
+        showToast('時間を入力または選択してください', 'error');
+        return;
+      }
+      if (!property) {
+        showToast('物件名を入力してください', 'error');
+        return;
+      }
+
+      // Collect companions (deduplicated, excluding primary employee if accidentally selected)
+      const rawCompanions = Array.from(document.querySelectorAll('.companion-select'))
+        .map(s => s.value)
+        .filter(val => val && val !== employeeId);
+      const companions = Array.from(new Set(rawCompanions));
+
+      if (idVal) {
+        const idx = state.schedules.findIndex(s => s.id === idVal);
+        if (idx !== -1) {
+          state.schedules[idx] = {
+            ...state.schedules[idx],
+            employeeId,
+            date,
+            time,
+            property,
+            content,
+            companions
+          };
+          showToast('予定を更新しました', 'success');
+        }
+      } else {
+        state.schedules.push({
+          id: generateId('sch'),
+          employeeId,
+          date,
+          time,
+          property,
+          content,
+          companions
+        });
+        showToast('予定を登録しました', 'success');
+      }
+
+      saveState();
+      renderMatrix();
+      closeModal('scheduleModal');
+    }
+
+    function deleteCurrentSchedule() {
+      const idVal = document.getElementById('schedId').value.trim();
+      if (!idVal) return;
+
+      const sch = state.schedules.find(s => s.id === idVal);
+      const titleLabel = sch ? `「${sch.property}」` : 'この予定';
+
+      openConfirmDialog({
+        title: '予定の削除',
+        message: `${titleLabel}を削除しますか？同行者として表示されている欄からも消去されます。`,
+        okText: '削除する',
+        onConfirm: () => {
+          state.schedules = state.schedules.filter(s => s.id !== idVal);
+          saveState();
+          renderMatrix();
+          closeModal('scheduleModal');
+          showToast('予定を削除しました', 'success');
+        }
+      });
+    }
+
+    // =======================================================================
+    // ROSTER MODAL LOGIC (社員名簿登録欄：社員＆協力業者)
+    // =======================================================================
+    function openRosterModal(tab = 'employee') {
+      state.rosterTab = tab;
+      resetRosterForm();
+      updateRosterTabUI();
+      renderRosterList();
+      openModal('rosterModal');
+    }
+
+    function updateRosterTabUI() {
+      const isEmp = state.rosterTab === 'employee';
+      const empTab = document.getElementById('tabEmployeeBtn');
+      const prtTab = document.getElementById('tabPartnerBtn');
+
+      if (isEmp) {
+        empTab.className = 'roster-tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 border-brand-600 text-brand-700 bg-white transition';
+        prtTab.className = 'roster-tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
+        document.getElementById('partnerCompanyField').classList.add('hidden');
+        document.getElementById('employeeRoleField').classList.remove('hidden');
+        document.getElementById('rosterNameInput').placeholder = '例: 佐藤 健太';
+        document.getElementById('rosterListHeading').textContent = '登録済み社員一覧（カレンダー左欄に表示）';
+      } else {
+        prtTab.className = 'roster-tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 border-brand-600 text-brand-700 bg-white transition';
+        empTab.className = 'roster-tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
+        document.getElementById('partnerCompanyField').classList.remove('hidden');
+        document.getElementById('employeeRoleField').classList.add('hidden');
+        document.getElementById('rosterNameInput').placeholder = '例: 山田 一郎';
+        document.getElementById('rosterListHeading').textContent = '登録済み協力業者一覧（同行者選択用・左欄非表示）';
+      }
+
+      const editId = document.getElementById('rosterEditId').value;
+      if (!editId) {
+        document.getElementById('rosterFormHeading').textContent = isEmp ? '新規社員を追加' : '新規協力業者を追加';
+        document.getElementById('rosterSubmitLabel').textContent = isEmp ? '社員を追加' : '協力業者を追加';
+      }
+    }
+
+    function resetRosterForm() {
+      const isEmp = state.rosterTab === 'employee';
+      document.getElementById('rosterEditId').value = '';
+      document.getElementById('rosterNameInput').value = '';
+      document.getElementById('rosterCompanyInput').value = '';
+      document.getElementById('rosterRoleInput').value = '';
+      document.getElementById('cancelRosterEditBtn').classList.add('hidden');
+      document.getElementById('rosterFormHeading').textContent = isEmp ? '新規社員を追加' : '新規協力業者を追加';
+      document.getElementById('rosterSubmitLabel').textContent = isEmp ? '社員を追加' : '協力業者を追加';
+    }
+
+    function startEditRosterItem(id) {
+      const isEmp = state.rosterTab === 'employee';
+      const list = isEmp ? state.employees : state.partners;
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+
+      document.getElementById('rosterEditId').value = item.id;
+      document.getElementById('rosterNameInput').value = item.name;
+      if (isEmp) {
+        document.getElementById('rosterRoleInput').value = item.role || '';
+      } else {
+        document.getElementById('rosterCompanyInput').value = item.company || '';
+      }
+      document.getElementById('cancelRosterEditBtn').classList.remove('hidden');
+      document.getElementById('rosterFormHeading').textContent = isEmp ? '社員情報を編集' : '協力業者情報を編集';
+      document.getElementById('rosterSubmitLabel').textContent = '更新する';
+      document.getElementById('rosterNameInput').focus();
+    }
+
+    function deleteRosterItem(id) {
+      const isEmp = state.rosterTab === 'employee';
+      const list = isEmp ? state.employees : state.partners;
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+
+      const extraNote = isEmp
+        ? 'カレンダー左欄から消え、この社員が主担当の予定も削除されます。'
+        : '同行者選択肢から外れます（既存の予定データ自体は残ります）。';
+
+      openConfirmDialog({
+        title: `${item.name} を削除`,
+        message: `「${item.name}」を名簿から削除しますか？${extraNote}`,
+        okText: '削除する',
+        onConfirm: () => {
+          if (isEmp) {
+            state.employees = state.employees.filter(e => e.id !== id);
+            state.schedules = state.schedules.filter(s => s.employeeId !== id);
+            state.schedules.forEach(s => {
+              if (Array.isArray(s.companions)) {
+                s.companions = s.companions.filter(cid => cid !== id);
+              }
+            });
+          } else {
+            state.partners = state.partners.filter(p => p.id !== id);
+            state.schedules.forEach(s => {
+              if (Array.isArray(s.companions)) {
+                s.companions = s.companions.filter(cid => cid !== id);
+              }
+            });
+          }
+
+          saveState();
+          renderRosterList();
+          renderMatrix();
+          showToast('名簿から削除しました', 'success');
+        }
+      });
+    }
+
+    function renderRosterList() {
+      const isEmp = state.rosterTab === 'employee';
+      const list = isEmp ? state.employees : state.partners;
+      const container = document.getElementById('rosterItemsList');
+      document.getElementById('rosterListCount').textContent = `${list.length}件`;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="rounded-xl border border-dashed border-slate-300 py-8 text-center text-xs sm:text-sm text-slate-400">
+            まだ登録がありません。上のフォームから追加してください。
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(person => {
+        const subText = isEmp
+          ? (person.role ? `担当・役職: ${escapeHTML(person.role)}` : 'カレンダー左欄に表示')
+          : (person.company ? `会社・屋号: ${escapeHTML(person.company)}` : '協力業者（同行者選択用）');
+
+        return `
+          <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-slate-900 truncate">${escapeHTML(person.name)}</div>
+              <div class="text-xs text-slate-500 truncate">${subText}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="startEditRosterItem('${person.id}')"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+                編集
+              </button>
+              <button type="button" onclick="deleteRosterItem('${person.id}')"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition">
+                削除
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleRosterSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('rosterNameInput').value.trim();
+      if (!name) {
+        showToast('氏名を入力してください', 'error');
+        return;
+      }
+
+      const editId = document.getElementById('rosterEditId').value.trim();
+      const isEmp = state.rosterTab === 'employee';
+
+      if (isEmp) {
+        const role = document.getElementById('rosterRoleInput').value.trim();
+        if (editId) {
+          const idx = state.employees.findIndex(x => x.id === editId);
+          if (idx !== -1) {
+            state.employees[idx] = { ...state.employees[idx], name, role };
+            showToast('社員情報を更新しました', 'success');
+          }
+        } else {
+          state.employees.push({ id: generateId('emp'), name, role });
+          showToast('社員を追加しました', 'success');
+        }
+      } else {
+        const company = document.getElementById('rosterCompanyInput').value.trim();
+        if (editId) {
+          const idx = state.partners.findIndex(x => x.id === editId);
+          if (idx !== -1) {
+            state.partners[idx] = { ...state.partners[idx], name, company };
+            showToast('協力業者情報を更新しました', 'success');
+          }
+        } else {
+          state.partners.push({ id: generateId('prt'), name, company });
+          showToast('協力業者を追加しました', 'success');
+        }
+      }
+
+      saveState();
+      resetRosterForm();
+      renderRosterList();
+      renderMatrix();
+    }
+
+    // =======================================================================
+    // BACKUP / EXPORT / IMPORT / RESET
+    // =======================================================================
+    function exportBackupJSON() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        employees: state.employees,
+        partners: state.partners,
+        schedules: state.schedules
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `schedule-backup-${formatDateISO(new Date())}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSONファイルを書き出しました', 'success');
+    }
+
+    function importBackupJSON(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!Array.isArray(parsed.employees) || !Array.isArray(parsed.partners) || !Array.isArray(parsed.schedules)) {
+            showToast('形式が異なるJSONファイルです', 'error');
+            return;
+          }
+          state.employees = parsed.employees;
+          state.partners = parsed.partners;
+          state.schedules = parsed.schedules;
+          saveState();
+          renderMatrix();
+          closeModal('backupModal');
+          showToast('データを読み込みました', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('JSONの読み込みに失敗しました', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =======================================================================
+    // GENERIC MODAL & EVENT BINDINGS
+    // =======================================================================
+    function openModal(modalId) {
+      const modal = document.getElementById(modalId);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal(modalId) {
+      const modal = document.getElementById(modalId);
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function bindEvents() {
+      // Period navigation (7 days / 1 month / jump / span)
+      document.getElementById('prevPeriodBtn').addEventListener('click', () => {
+        state.startDateISO = formatDateISO(addDays(parseDateISO(state.startDateISO), -7));
+        saveState();
+        renderMatrix();
+      });
+
+      document.getElementById('nextPeriodBtn').addEventListener('click', () => {
+        state.startDateISO = formatDateISO(addDays(parseDateISO(state.startDateISO), 7));
+        saveState();
+        renderMatrix();
+      });
+
+      document.getElementById('prevMonthBtn').addEventListener('click', () => {
+        state.startDateISO = formatDateISO(addMonthsClamped(parseDateISO(state.startDateISO), -1));
+        saveState();
+        renderMatrix();
+        showToast('1ヶ月前に移動しました');
+      });
+
+      document.getElementById('nextMonthBtn').addEventListener('click', () => {
+        state.startDateISO = formatDateISO(addMonthsClamped(parseDateISO(state.startDateISO), 1));
+        saveState();
+        renderMatrix();
+        showToast('1ヶ月後に移動しました');
+      });
+
+      document.getElementById('jumpDateInput').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        state.startDateISO = e.target.value;
+        saveState();
+        renderMatrix();
+        showToast(`${formatShortDate(e.target.value).full} を表示中`);
+      });
+
+      document.getElementById('spanDaysSelect').addEventListener('change', (e) => {
+        const val = Number(e.target.value);
+        if ([14, 31, 60].includes(val)) {
+          state.visibleDays = val;
+          saveState();
+          renderMatrix();
+          showToast(`${val}日表示に切り替えました`);
+        }
+      });
+
+      document.getElementById('todayBtn').addEventListener('click', () => {
+        state.startDateISO = formatDateISO(new Date());
+        saveState();
+        renderMatrix();
+        const scroller = document.getElementById('matrixScrollContainer');
+        if (scroller) scroller.scrollLeft = 0;
+        showToast('今日を起点に表示しました');
+      });
+
+      // Horizontal edge auto-extension for semi-permanent browsing
+      const scrollContainer = document.getElementById('matrixScrollContainer');
+      if (scrollContainer) {
+        scrollContainer.addEventListener('scroll', () => {
+          if (state.isAutoExtending) return;
+          const { scrollLeft, scrollWidth, clientWidth } = scrollContainer;
+          if (scrollWidth <= clientWidth + 24) return;
+
+          if (scrollLeft + clientWidth >= scrollWidth - 24) {
+            state.isAutoExtending = true;
+            state.startDateISO = formatDateISO(addDays(parseDateISO(state.startDateISO), 7));
+            saveState();
+            renderMatrix();
+            scrollContainer.scrollLeft = Math.max(0, scrollLeft - 240);
+            setTimeout(() => { state.isAutoExtending = false; }, 180);
+          } else if (scrollLeft <= 12 && scrollWidth > clientWidth + 160) {
+            state.isAutoExtending = true;
+            state.startDateISO = formatDateISO(addDays(parseDateISO(state.startDateISO), -7));
+            saveState();
+            renderMatrix();
+            scrollContainer.scrollLeft = 240;
+            setTimeout(() => { state.isAutoExtending = false; }, 180);
+          }
+        }, { passive: true });
+      }
+
+      // Roster modal triggers
+      document.getElementById('openRosterBtn').addEventListener('click', () => openRosterModal('employee'));
+      document.getElementById('closeRosterModalBtn').addEventListener('click', () => closeModal('rosterModal'));
+      document.getElementById('doneRosterBtn').addEventListener('click', () => closeModal('rosterModal'));
+      document.getElementById('tabEmployeeBtn').addEventListener('click', () => {
+        state.rosterTab = 'employee';
+        resetRosterForm();
+        updateRosterTabUI();
+        renderRosterList();
+      });
+      document.getElementById('tabPartnerBtn').addEventListener('click', () => {
+        state.rosterTab = 'partner';
+        resetRosterForm();
+        updateRosterTabUI();
+        renderRosterList();
+      });
+      document.getElementById('rosterForm').addEventListener('submit', handleRosterSubmit);
+      document.getElementById('cancelRosterEditBtn').addEventListener('click', resetRosterForm);
+
+      // Schedule modal triggers
+      document.getElementById('closeScheduleModalBtn').addEventListener('click', () => closeModal('scheduleModal'));
+      document.getElementById('cancelScheduleBtn').addEventListener('click', () => closeModal('scheduleModal'));
+      document.getElementById('saveScheduleBtn').addEventListener('click', saveScheduleFromModal);
+      document.getElementById('deleteScheduleBtn').addEventListener('click', deleteCurrentSchedule);
+      document.getElementById('newScheduleForCellBtn').addEventListener('click', () => {
+        prepareNewScheduleForm(activeCellContext.employeeId, activeCellContext.dateISO);
+      });
+
+      // Time preset buttons & start/end time pickers
+      document.querySelectorAll('.time-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-time') || '';
+          document.getElementById('schedTimeText').value = val;
+          const m = val.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+          if (m) {
+            document.getElementById('schedStartTime').value = m[1];
+            document.getElementById('schedEndTime').value = m[2];
+          }
+        });
+      });
+
+      document.getElementById('schedStartTime').addEventListener('change', syncStartEndToTimeText);
+      document.getElementById('schedEndTime').addEventListener('change', syncStartEndToTimeText);
+
+      // Backup modal triggers
+      document.getElementById('openBackupBtn').addEventListener('click', () => openModal('backupModal'));
+      document.getElementById('closeBackupModalBtn').addEventListener('click', () => closeModal('backupModal'));
+      document.getElementById('exportJsonBtn').addEventListener('click', exportBackupJSON);
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          importBackupJSON(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+      document.getElementById('resetSampleDataBtn').addEventListener('click', () => {
+        openConfirmDialog({
+          title: '初期サンプルデータに戻す',
+          message: '現在の名簿・協力業者・予定データをすべて上書きし、初期サンプルデータに戻しますか？',
+          okText: '初期化する',
+          onConfirm: () => {
+            const initial = createInitialData();
+            state.employees = initial.employees;
+            state.partners = initial.partners;
+            state.schedules = initial.schedules;
+            state.startDateISO = formatDateISO(new Date());
+            saveState();
+            renderMatrix();
+            closeModal('backupModal');
+            showToast('初期サンプルデータに戻しました', 'success');
+          }
+        });
+      });
+
+      // Confirm modal buttons
+      document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmDialog);
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        const cb = state.confirmCallback;
+        closeConfirmDialog();
+        if (typeof cb === 'function') cb();
+      });
+
+      // Backdrop click close for modals
+      ['scheduleModal', 'rosterModal', 'backupModal'].forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener('click', (e) => {
+          if (e.target === el) closeModal(id);
+        });
+      });
+    }
+
+    // Initialize application
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      bindEvents();
+      renderMatrix();
+    });
+  </script>
+</body>
+</html>
